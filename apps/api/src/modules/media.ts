@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import type { MediaAsset } from '@murmura/shared';
+import type { MediaAsset } from '@pulsegrid/shared';
 import { audit, type Actor, type Ctx } from '../context.ts';
 import { hmac, id, safeEqual, sha256 } from '../lib/crypto.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';

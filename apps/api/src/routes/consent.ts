@@ -1,7 +1,7 @@
 // OAuth consent screen (design §6.6): the person sees the client, scopes, platforms and limits before granting.
 import type { FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
-import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, PLATFORMS, PLATFORM_IDS } from '@murmura/shared';
+import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, PLATFORMS, PLATFORM_IDS } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import { forbidden } from '../lib/errors.ts';
 import { hmac, safeEqual } from '../lib/crypto.ts';

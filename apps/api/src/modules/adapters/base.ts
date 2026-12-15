@@ -47,7 +47,7 @@ export async function call<T = any>(env: AdapterEnv, url: string, opts: CallOpti
 }
 
 export async function tokenRequest(env: AdapterEnv, url: string, form: Record<string, string | undefined>, basic?: [string, string]): Promise<TokenSet & { raw: any }> {
-  const headers: Record<string, string> = { accept: 'application/json', 'user-agent': 'murmura/0.1' };
+  const headers: Record<string, string> = { accept: 'application/json', 'user-agent': 'pulsegrid/0.1' };
   if (basic) headers.authorization = `Basic ${Buffer.from(basic.join(':')).toString('base64')}`;
   const { data } = await call(env, url, { form, headers });
   if (!data.access_token) throw new PlatformError('auth', `Token exchange failed: ${String(data.error_description ?? data.error ?? data.message ?? 'no token returned')}`);

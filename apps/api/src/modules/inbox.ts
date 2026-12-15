@@ -1,5 +1,5 @@
 // Unified inbox (design §13). Everything read here is untrusted content.
-import { PLATFORMS, type PlatformId } from '@murmura/shared';
+import { PLATFORMS, type PlatformId } from '@pulsegrid/shared';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id } from '../lib/crypto.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';

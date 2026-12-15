@@ -1,14 +1,14 @@
 // Resolves every request to an Actor: web session, API key, or OAuth access token.
 import type { FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
-import { SCOPES, agentLimitsSchema, type Role, type Scope } from '@murmura/shared';
+import { SCOPES, agentLimitsSchema, type Role, type Scope } from '@pulsegrid/shared';
 import type { Actor, AgentGrant, Ctx } from '../../context.ts';
 import { sha256 } from '../../lib/crypto.ts';
 import { AppError, forbidden, unauthorized } from '../../lib/errors.ts';
 import { getSession, isSteppedUp } from './service.ts';
 import { FIRST_PARTY_CLIENTS } from './oauth.ts';
 
-export const SESSION_COOKIE = 'mm_session';
+export const SESSION_COOKIE = 'pg_session';
 
 const ROLE_SCOPES: Record<Role, Scope[]> = {
   owner: [...SCOPES],

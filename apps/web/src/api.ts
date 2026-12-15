@@ -49,8 +49,8 @@ export function useData<T>(path: string | null) {
   }, [path, version]);
   // Server events (publish results, new comments) refresh whatever is on screen.
   useEffect(() => {
-    window.addEventListener('murmura:event', reload);
-    return () => window.removeEventListener('murmura:event', reload);
+    window.addEventListener('pulsegrid:event', reload);
+    return () => window.removeEventListener('pulsegrid:event', reload);
   }, [reload]);
   return { data, error, reload };
 }

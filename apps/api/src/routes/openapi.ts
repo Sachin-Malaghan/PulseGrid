@@ -1,6 +1,6 @@
 // OpenAPI 3.1 description generated from the shared Zod schemas (design §7).
 import { z } from 'zod';
-import { postInputSchema } from '@murmura/shared';
+import { postInputSchema } from '@pulsegrid/shared';
 
 type Op = [method: string, path: string, summary: string, body?: z.ZodType];
 const OPS: Op[] = [
@@ -46,7 +46,7 @@ export function openApiDocument(baseUrl: string) {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Murmura API', version: '1.0.0' },
+    info: { title: 'PulseGrid API', version: '1.0.0' },
     servers: [{ url: `${baseUrl}/api/v1` }],
     security: [{ apiKey: [] }, { oauth: [] }],
     paths,

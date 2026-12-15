@@ -41,7 +41,7 @@ export function Login() {
 
   return (
     <div className="auth">
-      <h1>Murmura</h1>
+      <h1>PulseGrid</h1>
       <p>Write once, post everywhere.</p>
       {step === 'start' && (
         <>

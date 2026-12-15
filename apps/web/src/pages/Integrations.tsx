@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, type AgentLimits, type AutonomyLevel } from '@murmura/shared';
+import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, type AgentLimits, type AutonomyLevel } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
 import { Badge, Empty, ErrorText, Page } from '../ui.tsx';
 

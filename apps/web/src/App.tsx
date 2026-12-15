@@ -59,7 +59,7 @@ function Shell({ me }: { me: Me }) {
   useEffect(() => setMenu(false), [pathname]);
   useEffect(() => {
     const events = new EventSource(`/api/v1/events?workspaceId=${me.workspaceId}`);
-    events.onmessage = () => window.dispatchEvent(new Event('murmura:event'));
+    events.onmessage = () => window.dispatchEvent(new Event('pulsegrid:event'));
     return () => events.close();
   }, [me.workspaceId]);
   const signOut = async () => {
@@ -71,7 +71,7 @@ function Shell({ me }: { me: Me }) {
     <div className="shell">
       <header>
         <button className="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Menu</button>
-        <strong>Murmura</strong>
+        <strong>PulseGrid</strong>
         <select aria-label="Workspace" value={me.workspaceId} onChange={e => { localStorage.setItem('workspace', e.target.value); window.location.assign('/'); }}>
           {me.workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>

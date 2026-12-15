@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PLATFORMS, validateForPlatform, type Account, type MediaAsset, type PlatformId, type Post } from '@murmura/shared';
+import { PLATFORMS, validateForPlatform, type Account, type MediaAsset, type PlatformId, type Post } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
 import { Badge, ErrorText, Page } from '../ui.tsx';
 

@@ -160,7 +160,7 @@ export function Settings({ me }: { me: Me }) {
 
       <h2>Your data</h2>
       <div className="row">
-        <a className="button secondary" href={`/api/v1/export?workspaceId=${me.workspaceId}`} download="murmura-export.json">Export</a>
+        <a className="button secondary" href={`/api/v1/export?workspaceId=${me.workspaceId}`} download="pulsegrid-export.json">Export</a>
         <button className="danger" onClick={() => window.confirm('Permanently delete your account, posts, media and connections? This cannot be undone.') && run(async () => { await api('/me', 'DELETE'); window.location.assign('/login'); })}>Delete my account</button>
       </div>
     </Page>

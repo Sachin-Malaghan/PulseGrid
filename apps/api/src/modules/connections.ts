@@ -1,6 +1,6 @@
 // Connecting social accounts, the encrypted token vault, refresh and health (design §4.2).
 import { createHash } from 'node:crypto';
-import { PLATFORMS, type Account, type PlatformId } from '@murmura/shared';
+import { PLATFORMS, type Account, type PlatformId } from '@pulsegrid/shared';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256, token } from '../lib/crypto.ts';
 import { badRequest, notFound } from '../lib/errors.ts';

@@ -76,7 +76,7 @@ export function webhookHandler(ctx: Ctx) {
     try {
       const res = await safeFetch(d.url, {
         method: 'POST', body,
-        headers: { 'content-type': 'application/json', 'x-murmura-event': d.event_type, 'x-murmura-delivery': d.id, 'x-murmura-signature': `t=${ts},v1=${hmac(ctx.vault.decrypt(d.secret_enc, d.webhook_id), `${ts}.${body}`)}` },
+        headers: { 'content-type': 'application/json', 'x-pulsegrid-event': d.event_type, 'x-pulsegrid-delivery': d.id, 'x-pulsegrid-signature': `t=${ts},v1=${hmac(ctx.vault.decrypt(d.secret_enc, d.webhook_id), `${ts}.${body}`)}` },
       }, ctx.fetch);
       status = String(res.status);
       ok = res.ok;

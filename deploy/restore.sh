@@ -10,9 +10,9 @@ read -r -p "This replaces the current database and media with $src. Type RESTORE
 
 docker compose stop api worker caddy
 docker compose up -d --wait postgres
-docker compose exec -T postgres dropdb -U murmura --force murmura
-docker compose exec -T postgres createdb -U murmura murmura
-docker compose exec -T postgres pg_restore -U murmura -d murmura --no-owner < "$src/db.dump"
+docker compose exec -T postgres dropdb -U pulsegrid --force pulsegrid
+docker compose exec -T postgres createdb -U pulsegrid pulsegrid
+docker compose exec -T postgres pg_restore -U pulsegrid -d pulsegrid --no-owner < "$src/db.dump"
 docker compose run --rm -T --no-deps --entrypoint tar api -C /data -xf - < "$src/data.tar"
 docker compose up -d
 echo "restored from $src"

@@ -10,7 +10,7 @@ COPY packages/mcp-stdio/package.json packages/mcp-stdio/
 RUN npm ci
 COPY packages packages
 COPY apps/web apps/web
-RUN npm run build -w @murmura/web
+RUN npm run build -w @pulsegrid/web
 
 FROM node:22-bookworm-slim
 # ffmpeg is used to inspect uploaded video.
@@ -24,7 +24,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/cli/package.json packages/cli/
 COPY packages/mcp-stdio/package.json packages/mcp-stdio/
-RUN npm ci --omit=dev --workspace=@murmura/api --workspace=@murmura/shared && npm cache clean --force
+RUN npm ci --omit=dev --workspace=@pulsegrid/api --workspace=@pulsegrid/shared && npm cache clean --force
 COPY packages/shared packages/shared
 COPY apps/api/src apps/api/src
 COPY --from=web /app/apps/web/dist apps/web/dist

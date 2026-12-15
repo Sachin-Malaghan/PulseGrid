@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 WebBrowser.maybeCompleteAuthSession();
 
 export const API: string = (Constants.expoConfig?.extra?.apiUrl as string) ?? 'http://localhost:4000';
-const CLIENT_ID = 'murmura-mobile';
+const CLIENT_ID = 'pulsegrid-mobile';
 const RESOURCE = `${API}/api`;
 const discovery = { authorizationEndpoint: `${API}/oauth/authorize`, tokenEndpoint: `${API}/oauth/token`, revocationEndpoint: `${API}/oauth/revoke` };
 
@@ -29,7 +29,7 @@ export async function restore(): Promise<boolean> {
 }
 
 export async function signIn(): Promise<boolean> {
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'murmura', path: 'callback' });
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'pulsegrid', path: 'callback' });
   const request = new AuthSession.AuthRequest({
     clientId: CLIENT_ID, redirectUri, scopes: ['openid', 'offline_access'], usePKCE: true,
     // prompt=consent is what makes the server issue a refresh token.

@@ -4,7 +4,7 @@
 
 1. A Linux server (2 vCPU, 4 GB is enough to start) with Docker and the Compose plugin. Open ports 22, 80 and 443 only; use SSH keys, not passwords.
 2. Point your domain's DNS at the server.
-3. `git clone` into `/opt/murmura`, `cp .env.example .env`, fill it in, `chmod 600 .env`.
+3. `git clone` into `/opt/pulsegrid`, `cp .env.example .env`, fill it in, `chmod 600 .env`.
 4. `docker compose up -d --build --wait`. Caddy obtains the certificate by itself.
 5. Sign in, connect one account and publish one post.
 6. Add `deploy/backup.sh` to cron with `BACKUP_REMOTE` set, then **do the restore drill below** before relying on it.
@@ -25,7 +25,7 @@ Point-in-time recovery (to a moment between nightly backups): stop Postgres, rep
 ## Posts are not going out
 
 1. `docker compose ps` and `docker compose logs --tail 100 worker`.
-2. Queue: `docker compose exec postgres psql -U murmura -c "select type, state, attempts, run_at, last_error from jobs where state <> 'done' order by run_at limit 20"`.
+2. Queue: `docker compose exec postgres psql -U pulsegrid -c "select type, state, attempts, run_at, last_error from jobs where state <> 'done' order by run_at limit 20"`.
 3. One account only: its status on Connections. `needs_reauth` means reconnect.
 4. One platform only: check its status page and whether your app's access or quota changed.
 

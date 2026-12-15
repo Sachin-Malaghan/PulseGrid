@@ -103,7 +103,7 @@ export function pinterest(env: AdapterEnv): PlatformAdapter {
 
 export function reddit(env: AdapterEnv): PlatformAdapter {
   const { REDDIT_CLIENT_ID: cid, REDDIT_CLIENT_SECRET: secret } = env.env;
-  const ua = { 'user-agent': env.env.REDDIT_USER_AGENT ?? 'web:murmura:v0.1' };
+  const ua = { 'user-agent': env.env.REDDIT_USER_AGENT ?? 'web:pulsegrid:v0.1' };
   const token = (form: Record<string, string | undefined>) => tokenRequest(env, 'https://www.reddit.com/api/v1/access_token', form, [cid!, secret!]);
   const api = async (t: string, path: string, form?: Record<string, string | undefined>, commit = false) =>
     (await call(env, `https://oauth.reddit.com${path}`, { bearer: t, headers: ua, ...(form ? { form, commit } : {}) })).data;

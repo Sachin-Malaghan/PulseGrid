@@ -47,7 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     masterKey,
     cookieSecret: secret('COOKIE_SECRET'),
     smtpUrl: env.SMTP_URL,
-    mailFrom: env.MAIL_FROM ?? 'Murmura <no-reply@localhost>',
+    mailFrom: env.MAIL_FROM ?? 'PulseGrid <no-reply@localhost>',
     enableSandbox: env.ENABLE_SANDBOX ? env.ENABLE_SANDBOX === 'true' : mode !== 'production',
     billingEnabled: env.BILLING_ENABLED === 'true',
     ffmpegPath: env.FFMPEG_PATH,

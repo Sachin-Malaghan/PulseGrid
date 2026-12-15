@@ -1,10 +1,10 @@
-// Command line client (design §7): MURMURA_URL and MURMURA_API_KEY in the environment.
+// Command line client (design §7): PULSEGRID_URL and PULSEGRID_API_KEY in the environment.
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Murmura } from '@murmura/sdk';
+import { PulseGrid } from '@pulsegrid/sdk';
 
-const HELP = `murmura <command>
+const HELP = `pulsegrid <command>
 
   accounts                              list connected accounts
   post create --text T --to ID[,ID]     save a draft (--media FILE, repeatable)
@@ -13,7 +13,7 @@ const HELP = `murmura <command>
   post cancel <postId>
   status [postId]                       one post, or recent posts
 
-Environment: MURMURA_URL (default http://localhost:4000), MURMURA_API_KEY`;
+Environment: PULSEGRID_URL (default http://localhost:4000), PULSEGRID_API_KEY`;
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -22,11 +22,11 @@ async function main() {
   });
   const [group, action, id] = positionals;
   if (values.help || !group) return console.log(HELP);
-  const token = process.env.MURMURA_API_KEY;
-  if (!token) throw new Error('Set MURMURA_API_KEY (create one under AI & Integrations in the web app).');
-  const api = new Murmura({ baseUrl: process.env.MURMURA_URL ?? 'http://localhost:4000', token });
+  const token = process.env.PULSEGRID_API_KEY;
+  if (!token) throw new Error('Set PULSEGRID_API_KEY (create one under AI & Integrations in the web app).');
+  const api = new PulseGrid({ baseUrl: process.env.PULSEGRID_URL ?? 'http://localhost:4000', token });
 
-  const show = (p: Awaited<ReturnType<Murmura['post']>>) => {
+  const show = (p: Awaited<ReturnType<PulseGrid['post']>>) => {
     console.log(`${p.id}  ${p.status}${p.scheduledAt ? `  at ${p.scheduledAt}` : ''}  ${p.text.slice(0, 60)}`);
     for (const t of p.targets) console.log(`    ${t.platform.padEnd(12)} ${t.status.padEnd(16)} ${t.externalUrl ?? t.lastError ?? ''}`);
   };

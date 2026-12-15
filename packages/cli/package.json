@@ -1,1 +1,1 @@
-{ "name": "@murmura/cli", "version": "0.1.0", "type": "module", "bin": { "murmura": "./bin.js" }, "dependencies": { "@murmura/sdk": "0.1.0", "tsx": "^4.23.0" } }
+{ "name": "@pulsegrid/cli", "version": "0.1.0", "type": "module", "bin": { "pulsegrid": "./bin.js" }, "dependencies": { "@pulsegrid/sdk": "0.1.0", "tsx": "^4.23.0" } }

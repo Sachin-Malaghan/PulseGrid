@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Murmura assisted publishing",
+  "name": "PulseGrid assisted publishing",
   "version": "0.1.0",
   "description": "Puts your prepared text into the composer of the site you are on. You review it and click Post yourself.",
-  "action": { "default_popup": "popup.html", "default_title": "Murmura" },
+  "action": { "default_popup": "popup.html", "default_title": "PulseGrid" },
   "permissions": ["activeTab", "scripting", "storage"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
 }

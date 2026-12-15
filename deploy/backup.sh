@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Nightly: database dump, base backup (for point-in-time recovery with the WAL), media. Run from cron:
-#   15 2 * * * /opt/murmura/deploy/backup.sh >> /var/log/murmura-backup.log 2>&1
+#   15 2 * * * /opt/pulsegrid/deploy/backup.sh >> /var/log/pulsegrid-backup.log 2>&1
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="backups/$stamp"
 mkdir -p "$out"
 
-docker compose exec -T postgres pg_dump -U murmura -Fc murmura > "$out/db.dump"
-docker compose exec -T postgres pg_basebackup -U murmura -D - -Ft -z -X none > "$out/base.tar.gz"
+docker compose exec -T postgres pg_dump -U pulsegrid -Fc pulsegrid > "$out/db.dump"
+docker compose exec -T postgres pg_basebackup -U pulsegrid -D - -Ft -z -X none > "$out/base.tar.gz"
 docker compose exec -T postgres tar -C /wal -cf - . > "$out/wal.tar"
 docker compose exec -T api tar -C /data -cf - . > "$out/data.tar"
 test -s "$out/db.dump"

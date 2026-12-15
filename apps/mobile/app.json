@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Murmura",
-    "slug": "murmura",
+    "name": "PulseGrid",
+    "slug": "pulsegrid",
     "version": "0.1.0",
-    "scheme": "murmura",
+    "scheme": "pulsegrid",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "ios": { "bundleIdentifier": "app.murmura.mobile", "supportsTablet": true },
-    "android": { "package": "app.murmura.mobile" },
+    "ios": { "bundleIdentifier": "app.pulsegrid.mobile", "supportsTablet": true },
+    "android": { "package": "app.pulsegrid.mobile" },
     "plugins": [
       "expo-web-browser",
       "expo-secure-store",
       "expo-status-bar",
-      ["expo-local-authentication", { "faceIDPermission": "Unlock Murmura with Face ID." }],
+      ["expo-local-authentication", { "faceIDPermission": "Unlock PulseGrid with Face ID." }],
       ["expo-image-picker", { "photosPermission": "Attach photos and videos to your posts.", "cameraPermission": "Take photos for your posts." }],
       "expo-notifications"
     ],

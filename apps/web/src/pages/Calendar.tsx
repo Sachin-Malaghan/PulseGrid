@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
-import type { Account, Post } from '@murmura/shared';
+import type { Account, Post } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
 import { ErrorText, Page } from '../ui.tsx';
 

@@ -1,5 +1,5 @@
 // Workspaces, members, invites, templates, export and deletion (design §4.1, §19).
-import { ROLES, type Role } from '@murmura/shared';
+import { ROLES, type Role } from '@pulsegrid/shared';
 import { audit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256, token } from '../lib/crypto.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';

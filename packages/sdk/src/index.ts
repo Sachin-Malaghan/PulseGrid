@@ -1,9 +1,9 @@
 // TypeScript SDK for the REST API (design §7). Works in Node, browsers and React Native.
-import type { Account, MediaAsset, Post, PostInput } from '@murmura/shared';
+import type { Account, MediaAsset, Post, PostInput } from '@pulsegrid/shared';
 
 export type { Account, MediaAsset, Post, PostInput };
 
-export class MurmuraError extends Error {
+export class PulseGridError extends Error {
   constructor(public status: number, public code: string, message: string, public requestId?: string) { super(message); }
 }
 
@@ -14,7 +14,7 @@ export interface ClientOptions {
   fetch?: typeof fetch;
 }
 
-export class Murmura {
+export class PulseGrid {
   constructor(private options: ClientOptions) {}
 
   async request<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
@@ -27,7 +27,7 @@ export class Murmura {
     });
     const text = await res.text();
     const data = text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text;
-    if (!res.ok) throw new MurmuraError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? `HTTP ${res.status}`, data?.error?.requestId);
+    if (!res.ok) throw new PulseGridError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? `HTTP ${res.status}`, data?.error?.requestId);
     return data as T;
   }
 

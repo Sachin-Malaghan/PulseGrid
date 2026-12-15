@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { Account, PlatformCapabilities } from '@murmura/shared';
+import type { Account, PlatformCapabilities } from '@pulsegrid/shared';
 import type { Me } from '../App.tsx';
 import { api, useAction, useData } from '../api.ts';
 import { Badge, ErrorText, Page } from '../ui.tsx';

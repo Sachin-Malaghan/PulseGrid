@@ -1,5 +1,5 @@
 // Adapter registry: one independently selectable plug-in per platform.
-import type { PlatformId } from '@murmura/shared';
+import type { PlatformId } from '@pulsegrid/shared';
 import type { Ctx } from '../../context.ts';
 import { bluesky, mastodon, telegram } from './open.ts';
 import { linkedin, xTwitter } from './professional.ts';

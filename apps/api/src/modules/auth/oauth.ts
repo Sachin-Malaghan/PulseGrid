@@ -1,11 +1,11 @@
 // The product's own OAuth 2.1 / OIDC authorization server (design §5.4), built on the certified oidc-provider library.
 import { generateKeyPairSync } from 'node:crypto';
 import Provider, { type Adapter, type AdapterPayload, type Configuration } from 'oidc-provider';
-import { DELEGABLE_SCOPES, SCOPES } from '@murmura/shared';
+import { DELEGABLE_SCOPES, SCOPES } from '@pulsegrid/shared';
 import type { Ctx } from '../../context.ts';
 import { assertPublicUrl } from '../../lib/net.ts';
 
-export const FIRST_PARTY_CLIENTS = new Set(['murmura-mobile']);
+export const FIRST_PARTY_CLIENTS = new Set(['pulsegrid-mobile']);
 
 function adapterFor(ctx: Ctx) {
   return class PgAdapter implements Adapter {
@@ -52,13 +52,13 @@ export async function createProvider(ctx: Ctx): Promise<Provider> {
     cookies: { keys: [ctx.config.cookieSecret] },
     scopes: ['openid', 'offline_access', ...SCOPES],
     clients: [{
-      client_id: 'murmura-mobile',
-      client_name: 'Murmura mobile app',
+      client_id: 'pulsegrid-mobile',
+      client_name: 'PulseGrid mobile app',
       application_type: 'native',
       token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
-      redirect_uris: ['murmura://callback'],
+      redirect_uris: ['pulsegrid://callback'],
     }],
     routes: {
       authorization: '/oauth/authorize', token: '/oauth/token', registration: '/oauth/register', revocation: '/oauth/revoke',

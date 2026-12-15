@@ -1,1 +1,1 @@
-{ "name": "@murmura/sdk", "version": "0.1.0", "type": "module", "exports": { ".": "./src/index.ts" }, "dependencies": { "@murmura/shared": "0.1.0" } }
+{ "name": "@pulsegrid/sdk", "version": "0.1.0", "type": "module", "exports": { ".": "./src/index.ts" }, "dependencies": { "@pulsegrid/shared": "0.1.0" } }

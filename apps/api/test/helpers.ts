@@ -16,7 +16,7 @@ const freePort = () => new Promise<number>(resolve => {
 
 export async function startTestApp(env: Record<string, string> = {}, overrides: Overrides = {}) {
   const port = await freePort();
-  const dir = await mkdtemp(join(tmpdir(), 'murmura-'));
+  const dir = await mkdtemp(join(tmpdir(), 'pulsegrid-'));
   const config = loadConfig({
     NODE_ENV: 'test', PORT: String(port), DATA_DIR: dir, BASE_URL: `http://localhost:${port}`,
     MASTER_KEY: randomBytes(32).toString('base64'), COOKIE_SECRET: randomBytes(32).toString('base64'), ...env,

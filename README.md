@@ -1,6 +1,6 @@
-# Murmura
+# PulseGrid
 
-Write once, post everywhere: scheduling and publishing to social platforms from a web app, phone app, REST API, command line and AI agents (MCP). "Murmura" is a working name and has not been cleared for trademark or domain.
+Write once, post everywhere: scheduling and publishing to social platforms from a web app, phone app, REST API, command line and AI agents (MCP). "PulseGrid" is a working name and has not been cleared for trademark or domain.
 
 ## Run it on your computer
 
@@ -39,7 +39,7 @@ API description: `/openapi.json`. See [docs/runbooks.md](docs/runbooks.md) to de
 
 ## Phone app
 
-Set `expo.extra.apiUrl` in `apps/mobile/app.json` to your server (a phone cannot reach your computer's `localhost`), then `npx expo run:android` or `npx expo run:ios`. Sign-in uses the `murmura://` link, so it needs a development build rather than Expo Go. Push notifications need an EAS project id.
+Set `expo.extra.apiUrl` in `apps/mobile/app.json` to your server (a phone cannot reach your computer's `localhost`), then `npx expo run:android` or `npx expo run:ios`. Sign-in uses the `pulsegrid://` link, so it needs a development build rather than Expo Go. Push notifications need an EAS project id.
 
 ## Browser extension
 

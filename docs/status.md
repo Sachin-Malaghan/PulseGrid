@@ -35,7 +35,7 @@ There is no landing page, privacy policy or terms.
 
 ## On this development PC
 
-Avast's web shield garbles local HTTP responses on addresses ending in `/mcp` (reproduced with a plain Node server). If an AI client here cannot connect to a local Murmura, that is the first thing to check. The tests read only status and headers for the two affected cases.
+Avast's web shield garbles local HTTP responses on addresses ending in `/mcp` (reproduced with a plain Node server). If an AI client here cannot connect to a local PulseGrid, that is the first thing to check. The tests read only status and headers for the two affected cases.
 
 ## Only you can do these
 

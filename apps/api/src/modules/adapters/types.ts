@@ -1,5 +1,5 @@
 // Platform adapter contract (design §11).
-import type { PlatformId } from '@murmura/shared';
+import type { PlatformId } from '@pulsegrid/shared';
 
 export interface TokenSet { accessToken: string; refreshToken?: string; expiresAt?: Date; scopes?: string; meta?: Record<string, unknown> }
 export interface ConnectedAccount extends TokenSet { externalId: string; displayName: string }

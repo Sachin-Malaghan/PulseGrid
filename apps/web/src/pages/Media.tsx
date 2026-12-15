@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { MediaAsset } from '@murmura/shared';
+import type { MediaAsset } from '@pulsegrid/shared';
 import { api, useAction, useData } from '../api.ts';
 import { Empty, ErrorText, Page } from '../ui.tsx';
 

@@ -1,5 +1,5 @@
 // Publishing worker (design §12): rate budgets, retries, duplicate protection, partial success, scheduler sweep.
-import { validateForPlatform, type PlatformId, type PostStatus } from '@murmura/shared';
+import { validateForPlatform, type PlatformId, type PostStatus } from '@pulsegrid/shared';
 import { emit, type Ctx } from '../context.ts';
 import { backoffMs, Reschedule, type Job } from '../lib/queue.ts';
 import { takeToken } from '../lib/ratelimit.ts';

@@ -1,4 +1,4 @@
-# Murmura: notes for coding agents
+# PulseGrid: notes for coding agents
 
 TypeScript monorepo. Server code runs straight from source with tsx; `tsc` only checks types. Before finishing a change run `npm run typecheck` and `npm test`.
 

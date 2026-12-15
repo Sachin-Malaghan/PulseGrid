@@ -1,4 +1,4 @@
-"""Minimal Python SDK for the Murmura REST API (standard library only)."""
+"""Minimal Python SDK for the PulseGrid REST API (standard library only)."""
 import hashlib
 import hmac
 import json
@@ -7,13 +7,13 @@ import urllib.error
 import urllib.request
 
 
-class MurmuraError(Exception):
+class PulseGridError(Exception):
     def __init__(self, status, code, message):
         super().__init__(message)
         self.status, self.code = status, code
 
 
-class Murmura:
+class PulseGrid:
     def __init__(self, base_url, token):
         self.base = base_url.rstrip("/") + "/api/v1"
         self.token = token
@@ -32,7 +32,7 @@ class Murmura:
                 info = json.loads(err.read())["error"]
             except (ValueError, KeyError):
                 info = {"code": "error", "message": str(err)}
-            raise MurmuraError(err.code, info.get("code"), info.get("message")) from None
+            raise PulseGridError(err.code, info.get("code"), info.get("message")) from None
 
     def accounts(self):
         return self.request("GET", "/accounts")

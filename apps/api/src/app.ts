@@ -8,8 +8,8 @@ import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
-import type { PlatformId } from '@murmura/shared';
-import { DELEGABLE_SCOPES } from '@murmura/shared';
+import type { PlatformId } from '@pulsegrid/shared';
+import { DELEGABLE_SCOPES } from '@pulsegrid/shared';
 import type { Config } from './config.ts';
 import type { Ctx, Mail } from './context.ts';
 import { createDb, migrate } from './db/db.ts';
@@ -108,9 +108,9 @@ export async function buildApp({ ctx, adapters, storage }: Services): Promise<Fa
     const add = async (metric: string, label: string, sql: string) => {
       for (const r of await ctx.db.many(sql)) lines.push(`${metric}{${label}="${r.k}"} ${r.n}`);
     };
-    await add('murmura_jobs', 'status', 'select status as k, count(*) as n from jobs group by status');
-    await add('murmura_targets', 'status', 'select platform || \':\' || status as k, count(*) as n from post_targets group by 1');
-    await add('murmura_accounts', 'status', 'select status as k, count(*) as n from social_accounts group by status');
+    await add('pulsegrid_jobs', 'status', 'select status as k, count(*) as n from jobs group by status');
+    await add('pulsegrid_targets', 'status', 'select platform || \':\' || status as k, count(*) as n from post_targets group by 1');
+    await add('pulsegrid_accounts', 'status', 'select status as k, count(*) as n from social_accounts group by status');
     reply.header('content-type', 'text/plain; version=0.0.4');
     return lines.join('\n') + '\n';
   });

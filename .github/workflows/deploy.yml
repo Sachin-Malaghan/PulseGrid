@@ -22,4 +22,4 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/key "$HOST" "cd /opt/murmura && git fetch --all --tags && git checkout --detach '$REF' && docker compose build && docker compose up -d --wait"
+          ssh -i ~/.ssh/key "$HOST" "cd /opt/pulsegrid && git fetch --all --tags && git checkout --detach '$REF' && docker compose build && docker compose up -d --wait"

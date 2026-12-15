@@ -1,6 +1,6 @@
 // Agent grants, API keys, service clients and the kill switch (design §6, §7).
 import { z } from 'zod';
-import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, PLATFORM_IDS, agentLimitsSchema } from '@murmura/shared';
+import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, PLATFORM_IDS, agentLimitsSchema } from '@pulsegrid/shared';
 import { audit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256, token } from '../lib/crypto.ts';
 import { AppError, badRequest, notFound } from '../lib/errors.ts';

@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { DELEGABLE_SCOPES, ROLES, postInputSchema, type Scope } from '@murmura/shared';
+import { DELEGABLE_SCOPES, ROLES, postInputSchema, type Scope } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { id } from '../lib/crypto.ts';

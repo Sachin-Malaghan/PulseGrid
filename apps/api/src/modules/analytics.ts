@@ -1,5 +1,5 @@
 // Metric collection, rollups and reports (design §14). Missing metrics stay null; nothing is invented.
-import { PLATFORMS, type PlatformId } from '@murmura/shared';
+import { PLATFORMS, type PlatformId } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import type { Job } from '../lib/queue.ts';
 import { PlatformError } from './adapters/base.ts';

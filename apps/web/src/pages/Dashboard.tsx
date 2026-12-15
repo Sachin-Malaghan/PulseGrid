@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { Account, Post } from '@murmura/shared';
+import type { Account, Post } from '@pulsegrid/shared';
 import { useData, when } from '../api.ts';
 import { Badge, Empty, ErrorText, Page } from '../ui.tsx';
 

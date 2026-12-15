@@ -13,7 +13,7 @@ import { takeToken } from '../../lib/ratelimit.ts';
 import * as auth from './service.ts';
 import { SESSION_COOKIE, readSession, requireSession, requireSteppedUp } from './guard.ts';
 
-const PENDING_COOKIE = 'mm_pending';
+const PENDING_COOKIE = 'pg_pending';
 const FLOW_COOKIE = 'mm_flow';
 
 async function saveChallenge(ctx: Ctx, data: Record<string, unknown>, minutes = 10) {
@@ -109,7 +109,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     await ctx.db.query('insert into login_codes (id, email, token_hash, code_hash, expires_at) values ($1,$2,$3,$4,$5)',
       [id('lc'), `tel:${phone}`, sha256(token()), sha256(`tel:${phone}:${code}`), new Date(ctx.now().getTime() + 10 * 60_000)]);
     const hook = ctx.config.env_.SMS_WEBHOOK_URL;
-    if (hook) await ctx.fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: phone, text: `${code} is your Murmura sign-in code.` }) });
+    if (hook) await ctx.fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: phone, text: `${code} is your PulseGrid sign-in code.` }) });
     else if (ctx.config.env !== 'production') await ctx.mail({ to: phone, subject: 'SMS (development)', text: `${code} is your sign-in code.` });
     else throw badRequest('Phone sign-in is not configured.');
     return { ok: true };
@@ -157,7 +157,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const user = (await ctx.db.one<auth.User>('select * from users where id = $1', [s.userId]))!;
     const existing = await ctx.db.many('select credential_id, transports from passkeys where user_id = $1', [s.userId]);
     const options = await generateRegistrationOptions({
-      rpName: 'Murmura', rpID, userName: user.email ?? user.id, userDisplayName: user.name ?? user.email ?? 'User',
+      rpName: 'PulseGrid', rpID, userName: user.email ?? user.id, userDisplayName: user.name ?? user.email ?? 'User',
       excludeCredentials: existing.map(p => ({ id: p.credential_id, transports: p.transports })),
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     });
@@ -240,7 +240,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
       });
       let subject: string, profile: { email?: string; emailVerified?: boolean; name?: string };
       if (p.id === 'github') {
-        const headers = { authorization: `Bearer ${tokens.access_token}`, 'user-agent': 'murmura', accept: 'application/vnd.github+json' };
+        const headers = { authorization: `Bearer ${tokens.access_token}`, 'user-agent': 'pulsegrid', accept: 'application/vnd.github+json' };
         const me: any = await (await ctx.fetch('https://api.github.com/user', { headers })).json();
         const emails: any = await (await ctx.fetch('https://api.github.com/user/emails', { headers })).json();
         const primary = Array.isArray(emails) ? emails.find(e => e.primary && e.verified) : undefined;

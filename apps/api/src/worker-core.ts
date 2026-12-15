@@ -1,7 +1,7 @@
 // Wires job handlers and the periodic tasks. Runs inside the API (single server) or as separate processes.
 import type { Ctx } from './context.ts';
 import type { Adapters } from './modules/adapters/index.ts';
-import { PLATFORMS, type PlatformId } from '@murmura/shared';
+import { PLATFORMS, type PlatformId } from '@pulsegrid/shared';
 import type { Storage } from './modules/media.ts';
 import { publishHandler, repeatHandler, sweep } from './modules/publisher.ts';
 import { inboxSyncHandler, replyHandler } from './modules/inbox.ts';

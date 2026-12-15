@@ -1,7 +1,7 @@
 // Drafts, targets, approvals and scheduling (design §12 steps 1-3). REST, MCP and CLI all go through here.
 import {
   PLATFORMS, postInputSchema, validateForPlatform, type ParsedPostInput, type PlatformId, type Post, type PostInput, type ValidationResult,
-} from '@murmura/shared';
+} from '@pulsegrid/shared';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256 } from '../lib/crypto.ts';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.ts';

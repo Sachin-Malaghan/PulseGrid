@@ -29,7 +29,7 @@ export default function App() {
   const lockRef = useRef(false);
   const c = useColors();
 
-  const unlock = async () => { if ((await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock Murmura' })).success) setState('ready'); };
+  const unlock = async () => { if ((await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock PulseGrid' })).success) setState('ready'); };
   const ready = () => { setState('ready'); void registerPush().catch(() => {}); };
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function App() {
       {state === 'loading' && <Screen><T muted>Loading…</T></Screen>}
       {state === 'signedOut' && (
         <Screen>
-          <T title>Murmura</T>
+          <T title>PulseGrid</T>
           <T>Write once, post everywhere.</T>
           <Button label="Sign in" onPress={() => void signIn().then(ok => ok && ready(), (e: Error) => Alert.alert('Sign-in failed', e.message))} />
         </Screen>

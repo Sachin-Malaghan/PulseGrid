@@ -13,9 +13,9 @@ let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 if (role !== 'worker') {
   app = await buildApp(services);
   await app.listen({ port: config.port, host: process.env.HOST ?? (config.env === 'production' ? '0.0.0.0' : '127.0.0.1') });
-  console.log(`Murmura ${role} listening on ${config.baseUrl}`);
+  console.log(`PulseGrid ${role} listening on ${config.baseUrl}`);
 } else {
-  console.log('Murmura worker started');
+  console.log('PulseGrid worker started');
   setInterval(() => {}, 60_000);
 }
 

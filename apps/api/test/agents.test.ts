@@ -210,11 +210,11 @@ describe('OAuth 2.1 for MCP clients', () => {
     const u = await t.signUp();
     const c = t.client();
     const meta = await c.get('/.well-known/oauth-authorization-server');
-    const redirect = 'murmura://callback';
+    const redirect = 'pulsegrid://callback';
     const resource = `${t.base}/api`;
     const verifier = randomBytes(32).toString('base64url');
     const params = new URLSearchParams({
-      client_id: 'murmura-mobile', redirect_uri: redirect, response_type: 'code', scope: 'openid offline_access', state: 's',
+      client_id: 'pulsegrid-mobile', redirect_uri: redirect, response_type: 'code', scope: 'openid offline_access', state: 's',
       resource, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'consent',
     });
     let next = await u.request('GET', `${meta.authorization_endpoint}?${params}`);
@@ -229,13 +229,13 @@ describe('OAuth 2.1 for MCP clients', () => {
       location = next.headers.get('location')!;
       expect(location).toBeTruthy();
     }
-    const grant = { grant_type: 'authorization_code', code: new URL(location).searchParams.get('code')!, redirect_uri: redirect, client_id: 'murmura-mobile', code_verifier: verifier, resource };
+    const grant = { grant_type: 'authorization_code', code: new URL(location).searchParams.get('code')!, redirect_uri: redirect, client_id: 'pulsegrid-mobile', code_verifier: verifier, resource };
     const tokens = await c.post(meta.token_endpoint, new URLSearchParams(grant));
     expect(tokens.refresh_token).toBeTruthy();
     const me = await c.request('GET', '/api/v1/me', undefined, { authorization: `Bearer ${tokens.access_token}` });
     expect(me.status).toBe(200);
     expect(JSON.parse(me.text).user.id).toBeTruthy();
-    const renewed = await c.post(meta.token_endpoint, new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: 'murmura-mobile', resource }));
+    const renewed = await c.post(meta.token_endpoint, new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: 'pulsegrid-mobile', resource }));
     expect(renewed.access_token).not.toBe(tokens.access_token);
     expect(renewed.refresh_token).not.toBe(tokens.refresh_token);
   });

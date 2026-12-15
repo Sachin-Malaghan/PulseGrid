@@ -1,6 +1,6 @@
 // Shared application services, passed explicitly to every module.
 import { EventEmitter } from 'node:events';
-import type { Scope, Role, AutonomyLevel, AgentLimits } from '@murmura/shared';
+import type { Scope, Role, AutonomyLevel, AgentLimits } from '@pulsegrid/shared';
 import type { Config } from './config.ts';
 import type { Db } from './db/db.ts';
 import type { Queue } from './lib/queue.ts';

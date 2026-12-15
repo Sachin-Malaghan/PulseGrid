@@ -168,7 +168,7 @@ export async function beginTotp(ctx: Ctx, userId: string) {
   if (u?.totp_enabled) throw badRequest('Two-factor is already on.');
   const secret = base32(randomBytes(20));
   await ctx.db.query('update users set totp_secret_enc = $2 where id = $1', [userId, ctx.vault.encrypt(secret, userId)]);
-  return { secret, uri: `otpauth://totp/Murmura:${encodeURIComponent(u?.email ?? userId)}?secret=${secret}&issuer=Murmura` };
+  return { secret, uri: `otpauth://totp/PulseGrid:${encodeURIComponent(u?.email ?? userId)}?secret=${secret}&issuer=PulseGrid` };
 }
 
 export async function confirmTotp(ctx: Ctx, userId: string, code: string) {
