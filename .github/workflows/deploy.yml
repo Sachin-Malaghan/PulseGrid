@@ -1,0 +1,25 @@
+# Manual deploy over SSH. To roll back, run it again with an earlier commit.
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: Commit or tag to deploy, required: true, default: main }
+
+permissions: { contents: read }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad ref"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/key "$HOST" "cd /opt/murmura && git fetch --all --tags && git checkout --detach '$REF' && docker compose build && docker compose up -d --wait"

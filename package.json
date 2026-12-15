@@ -1,0 +1,27 @@
+{
+  "name": "murmura",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "tsx watch apps/api/src/server.ts",
+    "dev:web": "npm run dev -w @murmura/web",
+    "build": "npm run build -w @murmura/web",
+    "start": "tsx apps/api/src/server.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "test": "vitest run"
+  }
+}

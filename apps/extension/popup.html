@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { width: 340px; margin: 0; padding: 12px; font: 14px system-ui, sans-serif; color-scheme: light dark; }
+  input, button { font: inherit; padding: 6px 8px; margin: 3px 0; }
+  input { width: 100%; box-sizing: border-box; }
+  article { border-top: 1px solid #8886; padding: 8px 0; }
+  p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<form id="settings">
+  <label>Murmura server<input id="server" type="url" required placeholder="https://app.example.com" /></label>
+  <label>API key (read access is enough)<input id="key" type="password" required autocomplete="off" /></label>
+  <button>Save</button>
+</form>
+<p id="status" role="status"></p>
+<div id="list"></div>
+<script src="popup.js"></script>

@@ -1,0 +1,13 @@
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	@metrics path /metrics
+	respond @metrics 404
+	request_body {
+		max_size 2GB
+	}
+	# Live updates (server-sent events) must not be buffered.
+	reverse_proxy api:4000 {
+		flush_interval -1
+	}
+}
