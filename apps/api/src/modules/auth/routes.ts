@@ -54,7 +54,9 @@ interface SocialProvider { id: string; label: string; issuer?: string; scope: st
 export function socialProviders(ctx: Ctx): SocialProvider[] {
   const e = ctx.config.env_;
   const list: SocialProvider[] = [];
-  if (e.GOOGLE_CLIENT_ID) list.push({ id: 'google', label: 'Google', issuer: 'https://accounts.google.com', scope: 'openid email profile', clientId: e.GOOGLE_CLIENT_ID, secret: async () => e.GOOGLE_CLIENT_SECRET! });
+  // One Google client can serve both sign-in and YouTube, so the platform keys are enough on their own.
+  const google = e.GOOGLE_CLIENT_ID ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.GOOGLE_PLATFORM_CLIENT_ID, e.GOOGLE_PLATFORM_CLIENT_SECRET];
+  if (google[0]) list.push({ id: 'google', label: 'Google', issuer: 'https://accounts.google.com', scope: 'openid email profile', clientId: google[0], secret: async () => google[1]! });
   if (e.MICROSOFT_CLIENT_ID) list.push({ id: 'microsoft', label: 'Microsoft', issuer: `https://login.microsoftonline.com/${e.MICROSOFT_TENANT ?? 'consumers'}/v2.0`, scope: 'openid email profile', clientId: e.MICROSOFT_CLIENT_ID, secret: async () => e.MICROSOFT_CLIENT_SECRET! });
   if (e.APPLE_CLIENT_ID) list.push({
     id: 'apple', label: 'Apple', issuer: 'https://appleid.apple.com', scope: 'openid email name', clientId: e.APPLE_CLIENT_ID,

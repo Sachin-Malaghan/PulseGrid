@@ -1,7 +1,11 @@
 // Entry point. ROLE=api | worker | all (default): one process on a single server, split when scaling out.
+import { existsSync } from 'node:fs';
 import { loadConfig } from './config.ts';
 import { buildApp, createServices } from './app.ts';
 import { startWorker } from './worker-core.ts';
+
+// Keys for this machine live in .env (never committed). Variables already set take priority.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const role = process.env.ROLE ?? 'all';
 const config = loadConfig();
