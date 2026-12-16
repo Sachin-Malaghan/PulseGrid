@@ -166,6 +166,22 @@ export async function upload(ctx: Ctx, storage: Storage, actor: Actor, filename:
   return toMedia(ctx, row);
 }
 
+export const CROP_RATIOS = { '1:1': 1, '4:5': 4 / 5, '9:16': 9 / 16, '16:9': 16 / 9 } as const;
+
+/** A cropped copy, keeping the focal point (0 to 1 across and down) as near the middle as the edges allow. */
+export async function crop(ctx: Ctx, storage: Storage, actor: Actor, mediaId: string, ratio: keyof typeof CROP_RATIOS, focalX = 0.5, focalY = 0.5) {
+  const [r] = await getMediaRows(ctx, actor.workspaceId, [mediaId]);
+  if (!r.mime_type.startsWith('image/') || r.mime_type === 'image/gif') throw badRequest('Only still images can be cropped');
+  const original = await storage.get(r.storage_key);
+  const { data, info } = await sharp(original).rotate().toBuffer({ resolveWithObject: true });
+  const want = CROP_RATIOS[ratio];
+  const width = Math.min(info.width, Math.round(info.height * want));
+  const height = Math.min(info.height, Math.round(width / want));
+  const at = (focal: number, size: number, max: number) => Math.round(Math.min(max - size, Math.max(0, focal * max - size / 2)));
+  const out = await sharp(data).extract({ left: at(focalX, width, info.width), top: at(focalY, height, info.height), width, height }).toBuffer();
+  return upload(ctx, storage, actor, `${ratio.replace(':', 'x')}-${r.filename}`, out, r.folder);
+}
+
 export async function uploadFromUrl(ctx: Ctx, storage: Storage, actor: Actor, url: string) {
   const res = await safeFetch(url, { signal: AbortSignal.timeout(120_000) }, ctx.fetch);
   if (!res.ok || !res.body) throw badRequest(`Could not download the file (${res.status})`);
@@ -203,7 +219,7 @@ export const toMediaFile = (ctx: Ctx, storage: Storage, r: any): MediaFile => ({
 });
 
 export async function deleteMedia(ctx: Ctx, storage: Storage, actor: Actor, mediaId: string) {
-  const used = await ctx.db.one('select 1 from post_media where media_id = $1', [mediaId]);
+  const used = await ctx.db.one('select 1 from post_media where media_id = $1 union select 1 from segment_media where media_id = $1', [mediaId]);
   if (used) throw conflict('This file is used by a post. Delete the post first.');
   const r = await ctx.db.one('delete from media_assets where id = $1 and workspace_id = $2 returning *', [mediaId, actor.workspaceId]);
   if (!r) throw notFound('Media');

@@ -56,6 +56,8 @@ export async function startTestApp(env: Record<string, string> = {}, overrides: 
     return {
       request,
       get: async (p: string) => ok(await request('GET', p), `GET ${p}`),
+      put: async (p: string, b: unknown) => ok(await request('PUT', p, b), `PUT ${p}`),
+      del: async (p: string) => ok(await request('DELETE', p), `DELETE ${p}`),
       post: async (p: string, b: unknown = {}, h?: Record<string, string>) => ok(await request('POST', p, b, h), `POST ${p}`),
     };
   }

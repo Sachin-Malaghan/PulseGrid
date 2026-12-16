@@ -33,14 +33,21 @@ export function bluesky(env: AdapterEnv): PlatformAdapter {
       const images = [];
       for (const m of input.media) {
         const { data } = await call(env, `${BSKY}/com.atproto.repo.uploadBlob`, { bearer: a.accessToken, headers: { 'content-type': m.mimeType }, body: new Uint8Array(await m.read()) });
-        images.push({ alt: '', image: data.blob });
+        images.push({ alt: m.alt ?? '', image: data.blob });
+      }
+      let reply;
+      if (input.replyTo) {
+        const parent = (await get(a, 'app.bsky.feed.getPosts', query({ uris: input.replyTo.parentId }))).posts?.[0];
+        if (!parent) throw new PlatformError('transient', 'The previous part of the thread is not visible yet');
+        const ref = { uri: parent.uri, cid: parent.cid };
+        reply = { root: parent.record.reply?.root ?? ref, parent: ref };
       }
       const { data } = await call(env, `${BSKY}/com.atproto.repo.createRecord`, {
         bearer: a.accessToken, commit: true,
         json: {
           repo: a.externalId, collection: 'app.bsky.feed.post',
           record: {
-            $type: 'app.bsky.feed.post', text: input.text, createdAt: env.now().toISOString(), facets: linkFacets(input.text),
+            $type: 'app.bsky.feed.post', text: input.text, createdAt: env.now().toISOString(), facets: linkFacets(input.text), ...(reply ? { reply } : {}),
             ...(images.length ? { embed: { $type: 'app.bsky.embed.images', images } } : {}),
           },
         },
@@ -101,7 +108,10 @@ export function telegram(env: AdapterEnv): PlatformAdapter {
       const chat_id = a.externalId;
       const silent = !!input.overrides.silent;
       let msg: any;
-      if (!input.media.length) {
+      if (input.poll) {
+        // Telegram closes a timed poll after at most 10 minutes, so ours stay open.
+        msg = await tg(a.accessToken, 'sendPoll', { json: { chat_id, question: input.text, options: input.poll.options.map(text => ({ text })), disable_notification: silent }, commit: true });
+      } else if (!input.media.length) {
         msg = await tg(a.accessToken, 'sendMessage', { json: { chat_id, text: input.text, disable_notification: silent }, commit: true });
       } else {
         const form = new FormData();
@@ -178,10 +188,11 @@ export function mastodon(env: AdapterEnv, checkUrl: (u: string) => Promise<unkno
       for (const file of input.media) {
         const form = new FormData();
         form.set('file', blobOf(await file.read(), file.mimeType), file.filename);
+        if (file.alt) form.set('description', file.alt);
         const uploaded = await m(a.meta.instance, '/api/v2/media', { bearer: a.accessToken, body: form });
         ids.push(uploaded.id);
       }
-      const s = await post(a, { status: input.text, media_ids: ids, visibility: input.overrides.visibility ?? 'public' }, input.idempotencyKey);
+      const s = await post(a, { status: input.text, media_ids: ids, visibility: input.overrides.visibility ?? 'public', ...(input.poll ? { poll: { options: input.poll.options, expires_in: input.poll.durationMinutes * 60 } } : {}), ...(input.replyTo ? { in_reply_to_id: input.replyTo.parentId } : {}) }, input.idempotencyKey);
       return { externalId: s.id, url: s.url };
     },
     async fetchInbox(a, since) {

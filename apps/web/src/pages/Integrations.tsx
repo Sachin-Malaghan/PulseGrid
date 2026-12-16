@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, type AgentLimits, type AutonomyLevel } from '@pulsegrid/shared';
+import { AUTONOMY_LEVELS, DELEGABLE_SCOPES, type AgentLimits, type Account, type AutonomyLevel } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
-import { Badge, Empty, ErrorText, Page } from '../ui.tsx';
+import { Badge, Empty, ErrorText, Page, platformName } from '../ui.tsx';
 
 interface Grant { id: string; clientName: string; kind: string; keyPrefix: string | null; autonomy: AutonomyLevel; scopes: string[]; platformAllowlist: string[]; limits: AgentLimits; status: string; pausedReason: string | null }
 interface Action { id: string; tool: string; input: unknown; result: string; at: string; clientName: string }
@@ -11,6 +11,179 @@ const LEVELS: Record<AutonomyLevel, string> = {
   read_only: 'Read-only', draft_only: 'Draft-only (recommended)', approval_required: 'Approval required', limited_autopublish: 'Limited autopublish', full_autopublish: 'Full autopublish',
 };
 const asText = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+function Feeds() {
+  const feeds = useData<{ id: string; url: string; mode: string; accountIds: string[]; lastCheckedAt: string | null; lastError: string | null }[]>('/feeds');
+  const accounts = useData<Account[]>('/accounts');
+  const { busy, error, run } = useAction();
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    void run(async () => {
+      await api('/feeds', 'POST', { url: f.get('url'), accountIds: f.getAll('account'), mode: f.get('mode'), template: f.get('template') });
+      form.reset();
+      feeds.reload();
+    });
+  };
+  return (
+    <section>
+      <h2>Auto-post from a feed</h2>
+      <ul className="list">
+        {feeds.data?.map(f => (
+          <li key={f.id}>
+            <div className="row">
+              <strong>{f.url}</strong><span className="chip">{f.mode === 'publish' ? 'publishes' : 'makes drafts'}</span>
+              <button className="link" onClick={() => run(async () => { await api(`/feeds/${f.id}`, 'DELETE'); feeds.reload(); })}>Remove</button>
+            </div>
+            <p className="hint">{f.accountIds.map(a => accounts.data?.find(x => x.id === a)?.displayName).filter(Boolean).join(', ')}{f.lastCheckedAt && ` · checked ${when(f.lastCheckedAt)}`}</p>
+            {f.lastError && <p className="error">{f.lastError}</p>}
+          </li>
+        ))}
+      </ul>
+      <form className="panel" onSubmit={add}>
+        <label>Feed address (RSS or Atom)<input name="url" type="url" required placeholder="https://yourblog.com/feed.xml" /></label>
+        <fieldset><legend>Post to</legend>{accounts.data?.map(a => <label key={a.id} className="inline"><input type="checkbox" name="account" value={a.id} />{a.displayName} ({platformName(a.platform)})</label>)}</fieldset>
+        <label>Post text<textarea name="template" rows={3} required defaultValue={'{title}\n\n{link}'} /></label>
+        <label>When a new item appears<select name="mode" defaultValue="draft"><option value="draft">Save a draft for me</option><option value="publish">Publish it automatically</option></select></label>
+        <p className="hint">Checked every 15 minutes. Items already in the feed are skipped, and at most 3 new ones are posted per check.</p>
+        <ErrorText error={error ?? feeds.error} />
+        <button disabled={busy}>Add feed</button>
+      </form>
+    </section>
+  );
+}
+
+interface Rule { id: string; name: string; metric: string; threshold: number; action: string; mode: string; runs: { status: string; detail: string | null; at: string }[] }
+const ACTIONS: Record<string, string> = { comment: 'add a comment', repost: 'repost it', crosspost: 'post it to other accounts', notify: 'tell the team' };
+
+function Automations() {
+  const rules = useData<Rule[]>('/automations');
+  const accounts = useData<Account[]>('/accounts');
+  const { busy, error, run } = useAction();
+  const [action, setAction] = useState('comment');
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    void run(async () => {
+      await api('/automations', 'POST', {
+        name: f.get('name'), metric: f.get('metric'), threshold: Number(f.get('threshold')), action,
+        text: f.get('text') ?? '', accountIds: f.getAll('from'), targetAccountIds: f.getAll('to'), mode: f.get('mode') ?? 'draft',
+      });
+      form.reset();
+      setAction('comment');
+      rules.reload();
+    });
+  };
+  const boxes = (name: string) => accounts.data?.map(a => <label key={a.id} className="inline"><input type="checkbox" name={name} value={a.id} />{a.displayName} ({platformName(a.platform)})</label>);
+  return (
+    <section>
+      <h2>Automations</h2>
+      <ul className="list">
+        {rules.data?.map(r => (
+          <li key={r.id}>
+            <div className="row">
+              <strong>{r.name}</strong><span className="chip">{r.threshold} {r.metric}: {ACTIONS[r.action]}</span>
+              <button className="link" onClick={() => run(async () => { await api(`/automations/${r.id}`, 'DELETE'); rules.reload(); })}>Remove</button>
+            </div>
+            {r.runs.map(u => <p key={u.at} className={u.status === 'failed' ? 'error' : 'hint'}>{when(u.at)}: {u.detail ?? u.status}</p>)}
+          </li>
+        ))}
+      </ul>
+      <form className="panel" onSubmit={add}>
+        <div className="row">
+          <label>Name<input name="name" required /></label>
+          <label>When a post reaches<input name="threshold" type="number" min={1} defaultValue={10} required /></label>
+          <label>Of<select name="metric"><option>likes</option><option>comments</option><option>shares</option><option>views</option><option>clicks</option></select></label>
+          <label>Then<select value={action} onChange={e => setAction(e.target.value)}>{Object.entries(ACTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        </div>
+        <fieldset><legend>Watch posts from (none ticked means all)</legend>{boxes('from')}</fieldset>
+        {(action === 'comment' || action === 'crosspost') && (
+          <label>{action === 'comment' ? 'Comment' : 'Text (empty keeps the original)'}<textarea name="text" rows={3} required={action === 'comment'} placeholder="Use {link} for the post's address" /></label>
+        )}
+        {action === 'crosspost' && (
+          <>
+            <fieldset><legend>Post to</legend>{boxes('to')}</fieldset>
+            <label>How<select name="mode" defaultValue="draft"><option value="draft">Save a draft for me</option><option value="publish">Publish it</option></select></label>
+          </>
+        )}
+        <p className="hint">Each rule acts once per post, within 7 days of publishing. Numbers are checked about every 30 minutes.</p>
+        <ErrorText error={error ?? rules.error} />
+        <button disabled={busy}>Add automation</button>
+      </form>
+    </section>
+  );
+}
+
+const TOOLS: [string, string][] = [['dub', 'Dub (short links)'], ['shortio', 'Short.io (short links)'], ['heygen', 'HeyGen (video)'], ['hubspot', 'HubSpot (blog posts)'], ['reelfarm', 'ReelFarm (videos)']];
+
+function Tools() {
+  const tools = useData<{ kind: string }[]>('/tools');
+  const available = useData<string[]>('/tools/available');
+  const { busy, error, run } = useAction();
+  const [posts, setPosts] = useState<{ title: string; url: string }[]>();
+  const [videos, setVideos] = useState<{ url: string; createdAt: string; type: string }[]>();
+  const [prompt, setPrompt] = useState('');
+  const [video, setVideo] = useState<{ id: string; status?: string; url?: string | null }>();
+  const [note, setNote] = useState<string>();
+  const has = (kind: string) => tools.data?.some(t => t.kind === kind);
+  const connect = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    void run(async () => {
+      await api(`/tools/${f.get('kind')}`, 'PUT', { apiKey: f.get('apiKey'), domain: f.get('domain') || undefined });
+      form.reset();
+      tools.reload();
+    });
+  };
+  const keep = (url: string) => run(async () => { await api('/media/import-url', 'POST', { url }); setNote('Added to your media library.'); });
+  const draft = (p: { title: string; url: string }) => run(async () => {
+    const account = (await api<Account[]>('/accounts'))[0];
+    if (!account) throw new Error('Connect an account first');
+    await api('/posts', 'POST', { text: `${p.title}\n\n${p.url}`, targets: [{ accountId: account.id, overrides: {} }] });
+    setNote(`Draft saved for ${account.displayName}. Open it from the Calendar.`);
+  });
+  return (
+    <section>
+      <h2>Tools</h2>
+      <ul className="list">
+        {tools.data?.map(t => (
+          <li key={t.kind} className="row">
+            {TOOLS.find(x => x[0] === t.kind)?.[1]}<span className="chip">connected</span>
+            <button className="link" onClick={() => run(async () => { await api(`/tools/${t.kind}`, 'DELETE'); tools.reload(); })}>Disconnect</button>
+          </li>
+        ))}
+      </ul>
+      <form className="panel" onSubmit={connect}>
+        <div className="row">
+          <label>Tool<select name="kind">{TOOLS.filter(([k]) => available.data?.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>API key<input name="apiKey" type="password" autoComplete="off" required minLength={8} /></label>
+          <label>Short domain (Short.io)<input name="domain" /></label>
+        </div>
+        <button disabled={busy}>Connect</button>
+      </form>
+      {has('hubspot') && <button className="secondary" disabled={busy} onClick={() => run(async () => setPosts(await api('/tools/hubspot/posts')))}>Show HubSpot blog posts</button>}
+      <ul className="list">{posts?.map(p => <li key={p.url} className="row"><span>{p.title}</span><button className="link" onClick={() => draft(p)}>Make a draft</button></li>)}</ul>
+      {has('reelfarm') && <button className="secondary" disabled={busy} onClick={() => run(async () => setVideos(await api('/tools/reelfarm/videos')))}>Show ReelFarm videos</button>}
+      <ul className="list">{videos?.map(v => <li key={v.url} className="row"><span>{v.type} video, {when(v.createdAt)}</span><button className="link" onClick={() => keep(v.url)}>Add to media</button></li>)}</ul>
+      {has('heygen') && (
+        <div className="panel">
+          <label>Make a HeyGen video (uses your HeyGen credits)<textarea rows={3} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the video" /></label>
+          <div className="row">
+            <button disabled={busy || !prompt.trim()} onClick={() => run(async () => setVideo({ id: (await api('/tools/heygen/videos', 'POST', { prompt })).videoId }))}>Generate</button>
+            {video && <button className="secondary" onClick={() => run(async () => { const s = await api(`/tools/heygen/videos/${video.id}`); setVideo({ id: video.id, status: s.status, url: s.videoUrl }); })}>Check status</button>}
+            {video && <span>{video.status ?? 'requested'}</span>}
+            {video?.url && <button className="link" onClick={() => keep(video.url!)}>Add to media</button>}
+          </div>
+        </div>
+      )}
+      {note && <p className="notice">{note}</p>}
+      <ErrorText error={error ?? tools.error} />
+    </section>
+  );
+}
 
 export function Integrations() {
   const agents = useData<{ grants: Grant[]; mcpUrl: string }>('/agents');
@@ -51,6 +224,10 @@ export function Integrations() {
       <ErrorText error={error ?? agents.error} />
       <p>Connect an AI assistant to <code>{agents.data?.mcpUrl}</code>. It will ask you here what it may do. Agents never see your platform passwords or tokens.</p>
       {secret && <p className="notice">{secret.label} (shown once): <code>{secret.value}</code> <button type="button" className="secondary" onClick={() => navigator.clipboard.writeText(secret.value)}>Copy</button></p>}
+
+      <Feeds />
+      <Automations />
+      <Tools />
 
       <h2>Access</h2>
       {agents.data && !agents.data.grants.length && <Empty>No agents or keys have access.</Empty>}

@@ -38,12 +38,16 @@ export function facebook(env: AdapterEnv): PlatformAdapter {
       const page = a.externalId;
       const [first] = input.media;
       let result: any;
-      if (first?.mimeType.startsWith('video/')) {
-        result = await graph(a.accessToken, `${page}/videos`, { file_url: first.publicUrl, description: input.text }, true);
+      const later: Record<string, string> = input.publishAt ? { published: 'false', scheduled_publish_time: String(Math.floor(input.publishAt.getTime() / 1000)) } : {};
+      if (input.contentType === 'story') {
+        const photo = await graph(a.accessToken, `${page}/photos`, { url: first!.publicUrl, published: 'false' });
+        result = await graph(a.accessToken, `${page}/photo_stories`, { photo_id: photo.id }, true);
+      } else if (first?.mimeType.startsWith('video/')) {
+        result = await graph(a.accessToken, `${page}/videos`, { file_url: first.publicUrl, description: input.text, ...later }, true);
       } else if (input.media.length === 1) {
-        result = await graph(a.accessToken, `${page}/photos`, { url: first!.publicUrl, caption: input.text }, true);
+        result = await graph(a.accessToken, `${page}/photos`, { url: first!.publicUrl, caption: input.text, ...later }, true);
       } else {
-        const params: Record<string, string> = { message: input.text };
+        const params: Record<string, string> = { message: input.text, ...later };
         for (const [i, m] of input.media.entries()) {
           const photo = await graph(a.accessToken, `${page}/photos`, { url: m.publicUrl, published: 'false' });
           params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: photo.id });
@@ -99,9 +103,12 @@ export function instagram(env: AdapterEnv): PlatformAdapter {
       const ig = a.externalId;
       const source = (m: (typeof input.media)[number]) => (m.mimeType.startsWith('video/') ? { video_url: m.publicUrl } : { image_url: m.publicUrl });
       let container: string;
-      if (input.media.length === 1) {
+      if (input.contentType === 'story') {
+        container = (await graph(a.accessToken, `${ig}/media`, { ...source(input.media[0]!), media_type: 'STORIES' })).id;
+      } else if (input.media.length === 1) {
         const m = input.media[0]!;
-        container = (await graph(a.accessToken, `${ig}/media`, { ...source(m), caption: input.text, ...(m.mimeType.startsWith('video/') ? { media_type: 'REELS' } : {}) })).id;
+        const cover = input.overrides.coverSeconds;
+        container = (await graph(a.accessToken, `${ig}/media`, { ...source(m), caption: input.text, ...(m.mimeType.startsWith('video/') ? { media_type: 'REELS', ...(cover ? { thumb_offset: String(Math.round(Number(cover) * 1000)) } : {}) } : {}) })).id;
       } else {
         const children = [];
         for (const m of input.media) {
@@ -161,7 +168,7 @@ export function threads(env: AdapterEnv): PlatformAdapter {
   return {
     platform: 'threads',
     configured: () => !!(cid && secret),
-    authUrl: ({ state, redirectUri }) => `https://threads.net/oauth/authorize?${query({ client_id: cid, redirect_uri: redirectUri, state, response_type: 'code', scope: 'threads_basic,threads_content_publish,threads_read_replies,threads_manage_replies,threads_manage_insights' })}`,
+    authUrl: ({ state, redirectUri }) => `https://threads.net/oauth/authorize?${query({ client_id: cid, redirect_uri: redirectUri, state, response_type: 'code', scope: 'threads_basic,threads_content_publish,threads_read_replies,threads_manage_replies,threads_manage_insights,threads_delete' })}`,
     async exchangeCode({ code, redirectUri }) {
       const short = await tokenRequest(env, `${T}/oauth/access_token`, { client_id: cid, client_secret: secret, grant_type: 'authorization_code', redirect_uri: redirectUri, code });
       const { data: long } = await call(env, `${T}/access_token?${query({ grant_type: 'th_exchange_token', client_secret: secret, access_token: short.accessToken })}`, { secretUrl: true });
@@ -174,12 +181,14 @@ export function threads(env: AdapterEnv): PlatformAdapter {
     },
     async publish(a, input) {
       let container: string;
-      if (!input.media.length) container = await create(a, { media_type: 'TEXT', text: input.text });
-      else if (input.media.length === 1) container = await create(a, { ...mediaParams(input.media[0]!), text: input.text });
+      const reply: Record<string, string> = input.replyTo ? { reply_to_id: input.replyTo.parentId } : {};
+      if (input.poll) reply.poll_attachment = JSON.stringify(Object.fromEntries(input.poll.options.map((o, i) => [`option_${'abcd'[i]}`, o])));
+      if (!input.media.length) container = await create(a, { media_type: 'TEXT', text: input.text, ...reply });
+      else if (input.media.length === 1) container = await create(a, { ...mediaParams(input.media[0]!), text: input.text, ...reply });
       else {
         const children = [];
         for (const m of input.media) children.push(await create(a, { ...mediaParams(m), is_carousel_item: 'true' }));
-        container = await create(a, { media_type: 'CAROUSEL', children: children.join(','), text: input.text });
+        container = await create(a, { media_type: 'CAROUSEL', children: children.join(','), text: input.text, ...reply });
       }
       const mid = await publishContainer(a, container);
       const info = await api(a.accessToken, `${mid}?fields=permalink`).catch(() => ({}));

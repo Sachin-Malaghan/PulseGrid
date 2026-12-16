@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { api, onSignOut, restore, signIn, signOut } from './src/api';
-import { Agents, Approvals, Compose, Inbox, Posts, Stats } from './src/screens';
+import { AccountChecks, Agents, Approvals, Compose, Inbox, Posts, Stats } from './src/screens';
 import { Button, Row, Screen, T, useColors } from './src/ui';
 
 const TABS = ['Posts', 'Compose', 'Approvals', 'Inbox', 'Stats', 'Agents', 'Settings'] as const;
@@ -78,6 +78,7 @@ export default function App() {
             {tab === 'Agents' && <Agents />}
             {tab === 'Settings' && (
               <Screen>
+                <AccountChecks />
                 <Button quiet label={`Biometric lock: ${lock ? 'on' : 'off'}`} onPress={() => void toggleLock()} />
                 <Button quiet label="Sign out" onPress={() => void signOut()} />
               </Screen>

@@ -6,6 +6,8 @@ import { safeFetch } from '../lib/net.ts';
 import type { Job } from '../lib/queue.ts';
 
 export const WEBHOOK_EVENTS = [
+  'post.edited', 'post.deleted', 'post.action.failed',
+  'automation.ran', 'post.partial', 'quota.threshold', 'connection.preflight_failed',
   'post.created', 'post.scheduled', 'post.published', 'post.failed', 'post.cancelled', 'target.published', 'target.failed',
   'target.action_required', 'approval.requested', 'comment.received', 'connection.needs_reauth', 'agent.paused',
 ];
@@ -17,6 +19,7 @@ const NOTIFY: Record<string, { title: string; roles: string[] }> = {
   'approval.requested': { title: 'Approval needed', roles: ['owner', 'admin', 'approver'] },
   'comment.received': { title: 'New comment', roles: ['owner', 'admin', 'editor'] },
   'connection.needs_reauth': { title: 'Reconnect an account', roles: ['owner', 'admin'] },
+  'automation.ran': { title: 'An automation ran', roles: ['owner', 'admin'] },
   'agent.paused': { title: 'An AI agent was paused', roles: ['owner', 'admin'] },
 };
 

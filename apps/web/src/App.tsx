@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, onStepUp, useAction, useData } from './api.ts';
-import { ErrorText } from './ui.tsx';
+import { ErrorText, Icon } from './ui.tsx';
+import { Landing } from './pages/Landing.tsx';
+import { Grow } from './pages/Grow.tsx';
+import { Share } from './pages/Share.tsx';
 import { Invite, Login, Verify } from './pages/Login.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { Composer } from './pages/Composer.tsx';
@@ -19,8 +22,8 @@ export interface Me {
   workspaceId: string; role: string; workspaces: { id: string; name: string; role: string }[];
 }
 
-const NAV = [['/', 'Dashboard'], ['/compose', 'Compose'], ['/calendar', 'Calendar'], ['/approvals', 'Approvals'], ['/inbox', 'Inbox'], ['/analytics', 'Analytics'],
-  ['/media', 'Media'], ['/connections', 'Connections'], ['/integrations', 'AI & Integrations'], ['/team', 'Team'], ['/billing', 'Billing'], ['/settings', 'Settings']] as const;
+const NAV = [['/', 'Calendar'], ['/compose', 'Compose'], ['/dashboard', 'Dashboard'], ['/grow', 'Grow'], ['/approvals', 'Approvals'], ['/inbox', 'Inbox'], ['/analytics', 'Analytics'],
+  ['/media', 'Media'], ['/connections', 'Connections'], ['/integrations', 'Automate'], ['/team', 'Team'], ['/billing', 'Billing'], ['/settings', 'Settings']] as const;
 
 function StepUp({ me }: { me: Me }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -55,6 +58,13 @@ function StepUp({ me }: { me: Me }) {
 
 function Shell({ me }: { me: Me }) {
   const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
+  const flip = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('theme', next);
+    setTheme(next);
+  };
   const { pathname } = useLocation();
   useEffect(() => setMenu(false), [pathname]);
   useEffect(() => {
@@ -71,19 +81,22 @@ function Shell({ me }: { me: Me }) {
     <div className="shell">
       <header>
         <button className="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Menu</button>
-        <strong>PulseGrid</strong>
+        <strong><img src="/icon.svg" alt="" /><span>PulseGrid</span></strong>
         <select aria-label="Workspace" value={me.workspaceId} onChange={e => { localStorage.setItem('workspace', e.target.value); window.location.assign('/'); }}>
           {me.workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
-        <button className="link" onClick={signOut}>Sign out</button>
+        <button className="icon-button" onClick={flip} aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'} title="Light or dark"><Icon name="theme" /></button>
+        <button className="link signout" onClick={signOut}>Sign out</button>
       </header>
-      <nav className={menu ? 'open' : ''}>{NAV.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}</nav>
+      <nav className={`rail ${menu ? 'open' : ''}`}><img src="/icon.svg" alt="PulseGrid" />{NAV.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}><Icon name={to.slice(1) || 'calendar'} /><span>{label}</span></NavLink>)}</nav>
       <main>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={<Calendar />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/grow" element={<Grow />} />
           <Route path="/compose" element={<Composer />} />
           <Route path="/compose/:id" element={<Composer />} />
-          <Route path="/calendar" element={<Calendar />} />
+          <Route path="/calendar" element={<Navigate to="/" replace />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/inbox" element={<Inbox />} />
           <Route path="/analytics" element={<Analytics />} />
@@ -112,6 +125,8 @@ function SignedIn() {
       window.location.reload();
       return null;
     }
+    // Visitors see the front page; a deep link still goes to sign-in and back.
+    if (location.pathname === '/') return <Landing />;
     return <Navigate to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`} />;
   }
   return <p className="loading">Loading…</p>;
@@ -121,6 +136,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/share/:token" element={<Share />} />
       <Route path="/auth/verify" element={<Verify />} />
       <Route path="/invite" element={<Invite />} />
       <Route path="*" element={<SignedIn />} />

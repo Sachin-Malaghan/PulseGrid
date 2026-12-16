@@ -7,10 +7,10 @@ export function useColors() {
     : { bg: '#ffffff', panel: '#f6f7f9', text: '#15181e', muted: '#5b6270', line: '#dfe2e8', accent: '#2a5bd7', bad: '#b3261e' };
 }
 
-export function Screen({ children, loading, reload }: { children: ReactNode; loading?: boolean; reload?: () => void }) {
+export function Screen({ children, loading, reload, scroll = true }: { children: ReactNode; loading?: boolean; reload?: () => void; scroll?: boolean }) {
   const c = useColors();
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled"
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" scrollEnabled={scroll}
       refreshControl={reload ? <RefreshControl refreshing={!!loading} onRefresh={reload} /> : undefined}>
       {children}
     </ScrollView>

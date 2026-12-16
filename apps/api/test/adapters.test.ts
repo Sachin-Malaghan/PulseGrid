@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PlatformError } from '../src/modules/adapters/base.ts';
 import { mastodon, bluesky, telegram } from '../src/modules/adapters/open.ts';
 import { linkedin, xTwitter } from '../src/modules/adapters/professional.ts';
+import { devto, medium } from '../src/modules/adapters/blogs.ts';
 import type { AccountRef, AdapterEnv, PublishInput } from '../src/modules/adapters/types.ts';
 
 interface Sent { url: string; method: string; headers: Headers; body: any }
@@ -30,6 +31,22 @@ const input = (text: string): PublishInput => ({ text, media: [], overrides: {},
 const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a failure'); }, (e: PlatformError) => e);
 
 describe('adapter contracts', () => {
+  it('DEV sends the key as a header and publishes a markdown article', async () => {
+    const { env, sent } = fake(() => ({ status: 201, body: { id: 5, url: 'https://dev.to/me/hello' } }));
+    const out = await devto(env).publish(account(), { ...input('**hi**'), overrides: { title: 'Hello', tags: 'a, b, c, d, e' } });
+    expect(out).toEqual({ externalId: '5', url: 'https://dev.to/me/hello' });
+    expect(sent[0]!.headers.get('api-key')).toBe('token');
+    expect(sent[0]!.body.article).toMatchObject({ title: 'Hello', body_markdown: '**hi**', published: true, tags: ['a', 'b', 'c', 'd'] });
+  });
+
+  it('Medium publishes under the signed-in user', async () => {
+    const { env, sent } = fake(() => ({ status: 201, body: { data: { id: 'p1', url: 'https://medium.com/p/p1' } } }));
+    const out = await medium(env).publish(account(), { ...input('body'), overrides: { title: 'T' } });
+    expect(out.externalId).toBe('p1');
+    expect(sent[0]!.url).toBe('https://api.medium.com/v1/users/ext/posts');
+    expect(sent[0]!.body).toMatchObject({ title: 'T', contentFormat: 'markdown', publishStatus: 'public' });
+  });
+
   it('Bluesky marks links by byte position and returns the post address', async () => {
     const { env, sent } = fake(() => ({ body: { uri: 'at://did/app.bsky.feed.post/abc' } }));
     const out = await bluesky(env).publish(account({ externalId: 'did:plc:1', meta: { handle: 'me.bsky.social' } }), input('é https://example.com/x.'));

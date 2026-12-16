@@ -54,7 +54,7 @@ export function linkedin(env: AdapterEnv): PlatformAdapter {
     async publish(a, input) {
       const ids = [];
       for (const m of input.media) ids.push(await upload(a, a.externalId, m));
-      const content = ids.length === 1 ? { media: { id: ids[0] } } : ids.length > 1 ? { multiImage: { images: ids.map(id => ({ id })) } } : undefined;
+      const content = ids.length === 1 ? { media: { id: ids[0], altText: input.media[0]?.alt ?? '' } } : ids.length > 1 ? { multiImage: { images: ids.map((id, i) => ({ id, altText: input.media[i]?.alt ?? '' })) } } : undefined;
       const r = await api(a, '/rest/posts', {
         commit: true,
         json: {
@@ -64,6 +64,7 @@ export function linkedin(env: AdapterEnv): PlatformAdapter {
           visibility: input.overrides.visibility ?? 'PUBLIC',
           distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] },
           lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: false, ...(content ? { content } : {}),
+          ...(input.poll ? { content: { poll: { question: input.text.slice(0, 140), options: input.poll.options.map(text => ({ text })), settings: { duration: ({ 1440: 'ONE_DAY', 4320: 'THREE_DAYS', 10080: 'SEVEN_DAYS', 20160: 'FOURTEEN_DAYS' } as Record<number, string>)[input.poll.durationMinutes] ?? 'THREE_DAYS' } } } } : {}),
         },
       });
       const urn = r.headers.get('x-restli-id')!;
@@ -135,8 +136,16 @@ export function xTwitter(env: AdapterEnv): PlatformAdapter {
     },
     async publish(a, input) {
       const media = [];
-      for (const m of input.media) media.push(await upload(a, m));
-      const tweetId = await tweet(a, { text: input.text, ...(media.length ? { media: { media_ids: media } } : {}) });
+      for (const m of input.media) {
+        const mediaId = await upload(a, m);
+        if (m.alt) await call(env, `${API}/media/metadata`, { bearer: a.accessToken, json: { id: mediaId, metadata: { alt_text: { text: m.alt.slice(0, 1000) } } } });
+        media.push(mediaId);
+      }
+      const tweetId = await tweet(a, {
+        text: input.text, ...(media.length ? { media: { media_ids: media } } : {}),
+        ...(input.replyTo ? { reply: { in_reply_to_tweet_id: input.replyTo.parentId } } : {}),
+        ...(input.poll ? { poll: { options: input.poll.options, duration_minutes: Math.min(input.poll.durationMinutes, 10080) } } : {}),
+      });
       return { externalId: tweetId, url: tweetUrl(tweetId) };
     },
     async findRecent(a, input, since) {

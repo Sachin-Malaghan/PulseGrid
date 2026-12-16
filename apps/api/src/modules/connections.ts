@@ -1,6 +1,6 @@
 // Connecting social accounts, the encrypted token vault, refresh and health (design §4.2).
 import { createHash } from 'node:crypto';
-import { PLATFORMS, type Account, type PlatformId } from '@pulsegrid/shared';
+import { PLATFORMS, type Account, type PlatformId, PAID_PLATFORMS } from '@pulsegrid/shared';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256, token } from '../lib/crypto.ts';
 import { badRequest, notFound } from '../lib/errors.ts';
@@ -9,19 +9,23 @@ import { PlatformError } from './adapters/base.ts';
 import type { AccountRef, ConnectedAccount } from './adapters/types.ts';
 import { planLimit } from './billing.ts';
 
+const hidden = (ctx: Ctx, platform: PlatformId) => PAID_PLATFORMS.includes(platform) && ctx.config.env_.SHOW_PAID_SERVICES !== 'true';
+const assertShown = (ctx: Ctx, platform: PlatformId) => {
+  if (hidden(ctx, platform)) throw badRequest(`${PLATFORMS[platform].name} is a paid service and is switched off. Set SHOW_PAID_SERVICES=true to use it.`);
+};
 const redirectUri = (ctx: Ctx, platform: string) => `${ctx.config.baseUrl}/connections/${platform}/callback`;
 
 export function toAccount(ctx: Ctx, r: any): Account {
   const expiring = r.token_expires_at && !r.refresh_token_enc && new Date(r.token_expires_at).getTime() - ctx.now().getTime() < 7 * 864e5;
-  return { id: r.id, platform: r.platform, displayName: r.display_name, status: r.status === 'valid' && expiring ? 'expiring' : r.status, createdAt: r.created_at };
+  return { id: r.id, platform: r.platform, displayName: r.display_name, status: r.status === 'valid' && expiring ? 'expiring' : r.status, createdAt: r.created_at, preflight: r.preflight ?? null };
 }
 
 export async function listAccounts(ctx: Ctx, workspaceId: string) {
   return (await ctx.db.many('select * from social_accounts where workspace_id = $1 order by created_at', [workspaceId])).map(r => toAccount(ctx, r));
 }
 
-export function platformCatalog(adapters: Adapters) {
-  return Object.values(PLATFORMS).map(p => ({ ...p, available: adapters[p.id].configured() })).filter(p => p.id !== 'sandbox' || p.available);
+export function platformCatalog(ctx: Ctx, adapters: Adapters) {
+  return Object.values(PLATFORMS).map(p => ({ ...p, available: adapters[p.id].configured() })).filter(p => (p.id !== 'sandbox' || p.available) && !hidden(ctx, p.id));
 }
 
 async function save(ctx: Ctx, actor: Actor, platform: PlatformId, accounts: ConnectedAccount[]) {
@@ -48,6 +52,7 @@ async function save(ctx: Ctx, actor: Actor, platform: PlatformId, accounts: Conn
 
 export async function connectWithCredentials(ctx: Ctx, adapters: Adapters, actor: Actor, platform: PlatformId, fields: Record<string, string>) {
   const adapter = adapters[platform];
+  assertShown(ctx, platform);
   if (!adapter?.connect || !adapter.configured()) throw badRequest('This platform cannot be connected with credentials');
   try {
     return await save(ctx, actor, platform, await adapter.connect(fields));
@@ -60,6 +65,7 @@ export async function connectWithCredentials(ctx: Ctx, adapters: Adapters, actor
 export async function startOAuth(ctx: Ctx, adapters: Adapters, actor: Actor, platform: PlatformId) {
   const adapter = adapters[platform];
   if (!adapter?.authUrl) throw badRequest('This platform does not use OAuth');
+  assertShown(ctx, platform);
   if (!adapter.configured()) throw badRequest(`${PLATFORMS[platform].name} is not set up on this server yet: add its app keys to the environment.`);
   const state = token();
   const verifier = token(48);
@@ -90,6 +96,7 @@ export async function getAccountRef(ctx: Ctx, adapters: Adapters, workspaceId: s
     // Row lock: two workers must not spend the same rotating refresh token.
     const r = await ctx.db.one('select * from social_accounts where id = $1 and workspace_id = $2 for update', [accountId, workspaceId]);
     if (!r) throw notFound('Account');
+    if (r.status === 'sample') throw new PlatformError('permanent', 'This is a sample account, so nothing was sent. Connect a real account to publish.');
     const ref: AccountRef = {
       id: r.id, externalId: r.external_account_id, displayName: r.display_name, meta: r.meta,
       accessToken: ctx.vault.decrypt(r.access_token_enc, r.id),

@@ -1,10 +1,12 @@
-import { useState, type DragEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Account, Post } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
-import { ErrorText, Page } from '../ui.tsx';
+import { Avatar, ErrorText, platformName } from '../ui.tsx';
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+type View = 'day' | 'week' | 'month';
 
 /** CSV: text,scheduledAt (quotes allowed). Every row goes to the ticked accounts. */
 export function parseCsv(csv: string): string[][] {
@@ -26,24 +28,33 @@ export function parseCsv(csv: string): string[][] {
 }
 
 export function Calendar() {
+  const navigate = useNavigate();
   const [anchor, setAnchor] = useState(() => new Date());
-  const [view, setView] = useState<'month' | 'week'>('month');
+  const [view, setView] = useState<View>(() => (window.innerWidth < 760 ? 'day' : 'week'));
+  const [only, setOnly] = useState<string>();
   const [picked, setPicked] = useState<string[]>([]);
+  const grid = useRef<HTMLDivElement>(null);
   const start = new Date(anchor.getFullYear(), anchor.getMonth(), view === 'month' ? 1 : anchor.getDate());
-  start.setDate(start.getDate() - start.getDay());
-  const days = Array.from({ length: view === 'month' ? 42 : 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  if (view !== 'day') start.setDate(start.getDate() - start.getDay());
+  const days = Array.from({ length: view === 'month' ? 42 : view === 'week' ? 7 : 1 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + days.length);
   const posts = useData<{ items: Post[] }>(`/posts?limit=100&from=${start.toISOString()}&to=${end.toISOString()}`);
   const accounts = useData<Account[]>('/accounts');
   const { error, run } = useAction();
+  const shown = (posts.data?.items ?? []).filter(p => p.scheduledAt && (!only || p.targets.some(t => t.accountId === only)));
 
-  const move = (step: number) => setAnchor(a => (view === 'month' ? new Date(a.getFullYear(), a.getMonth() + step, 1) : new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7 * step)));
-  const drop = (e: DragEvent, day: Date) => {
+  // Open the time grid at the working day rather than at midnight.
+  useEffect(() => { const row = grid.current?.querySelector<HTMLElement>('[data-hour="8"]'); if (row) grid.current!.scrollTop = row.offsetTop - 52; }, [view]);
+
+  const move = (step: number) => setAnchor(a => (view === 'month' ? new Date(a.getFullYear(), a.getMonth() + step, 1) : new Date(a.getFullYear(), a.getMonth(), a.getDate() + step * days.length)));
+  /** Moves a scheduled post to another day, and to another hour in the time grid. */
+  const drop = (e: DragEvent, day: Date, hour?: number) => {
     e.preventDefault();
     const post = posts.data?.items.find(p => p.id === e.dataTransfer.getData('text/plain'));
     if (!post?.scheduledAt) return;
     const at = new Date(post.scheduledAt);
     at.setFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+    if (hour !== undefined) at.setHours(hour);
     void run(async () => { await api(`/posts/${post.id}/publish`, 'POST', { at: at.toISOString() }); posts.reload(); });
   };
   const bulk = (file: File) => run(async () => {
@@ -55,38 +66,86 @@ export function Calendar() {
     posts.reload();
     if (failed.length) throw new Error(failed.map(f => `Row ${f.index + 1}: ${f.error}`).join(' '));
   });
+  const newAt = (day: Date, hour: number) => {
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
+    navigate(at.getTime() > Date.now() ? `/compose?at=${at.toISOString()}` : '/compose');
+  };
+  const event = (p: Post) => (
+    <Link key={p.id} to={`/compose/${p.id}`} className={`event ${p.status}`} draggable={p.status === 'scheduled'} onClick={e => e.stopPropagation()}
+      onDragStart={e => e.dataTransfer.setData('text/plain', p.id)} title={`${when(p.scheduledAt)} · ${p.status}`}>
+      {p.targets.slice(0, 3).map(t => <Avatar key={t.id} id={accounts.data?.find(a => a.id === t.accountId)?.platform ?? t.platform} size={14} />)}
+      {new Date(p.scheduledAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} {p.text.slice(0, 40) || '(media)'}
+    </Link>
+  );
+  const range = view === 'month' ? anchor.toLocaleDateString([], { month: 'long', year: 'numeric' })
+    : view === 'day' ? anchor.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })
+      : `${days[0]!.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${days[6]!.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
   return (
-    <Page title="Calendar" actions={
-      <>
-        <button className="secondary" onClick={() => move(-1)} aria-label="Previous">‹</button>
-        <strong>{anchor.toLocaleDateString([], { month: 'long', year: 'numeric' })}</strong>
-        <button className="secondary" onClick={() => move(1)} aria-label="Next">›</button>
-        <button className="secondary" onClick={() => setView(view === 'month' ? 'week' : 'month')}>{view === 'month' ? 'Week' : 'Month'} view</button>
-      </>
-    }>
-      <ErrorText error={error ?? posts.error} />
-      <p className="hint">Drag a scheduled post to another day to reschedule it.</p>
-      <div className={`calendar ${view}`}>
-        {days.map(day => (
-          <div key={day.toISOString()} className={`day ${day.getMonth() !== anchor.getMonth() && view === 'month' ? 'dim' : ''} ${sameDay(day, new Date()) ? 'today' : ''}`}
-            onDragOver={e => e.preventDefault()} onDrop={e => drop(e, day)}>
-            <small>{day.getDate()}</small>
-            {posts.data?.items.filter(p => p.scheduledAt && sameDay(new Date(p.scheduledAt), day)).map(p => (
-              <Link key={p.id} to={`/compose/${p.id}`} className={`event ${p.status}`} draggable={p.status === 'scheduled'}
-                onDragStart={e => e.dataTransfer.setData('text/plain', p.id)} title={`${when(p.scheduledAt)} · ${p.status}`}>
-                {p.text.slice(0, 40) || '(media)'}
-              </Link>
+    <div className="page planner">
+      <aside className="channels">
+        <h1>Calendar</h1>
+        <Link className="button" to="/compose">+ Create post</Link>
+        <Link className="button secondary" to="/connections">Add channel</Link>
+        <h2>Channels</h2>
+        <ul>
+          <li><button className={!only ? 'on' : ''} onClick={() => setOnly(undefined)}>All channels</button></li>
+          {accounts.data?.map(a => (
+            <li key={a.id}>
+              <button className={only === a.id ? 'on' : ''} aria-pressed={only === a.id} title={platformName(a.platform)} onClick={() => setOnly(only === a.id ? undefined : a.id)}>
+                <Avatar id={a.platform} size={30} /><span>{a.displayName}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+      <section className="board">
+        <div className="toolbar">
+          <div className="row">
+            <button className="secondary" onClick={() => move(-1)} aria-label="Previous">‹</button>
+            <strong>{range}</strong>
+            <button className="secondary" onClick={() => move(1)} aria-label="Next">›</button>
+            <button className="secondary" onClick={() => setAnchor(new Date())}>Today</button>
+          </div>
+          <div className="segmented" role="group" aria-label="View">
+            {(['day', 'week', 'month'] as const).map(v => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v[0]!.toUpperCase() + v.slice(1)}</button>)}
+          </div>
+        </div>
+        <ErrorText error={error ?? posts.error} />
+        {view === 'month' ? (
+          <div className="calendar month">
+            {days.map(day => (
+              <div key={day.toISOString()} className={`day ${day.getMonth() !== anchor.getMonth() ? 'dim' : ''} ${sameDay(day, new Date()) ? 'today' : ''}`}
+                onDragOver={e => e.preventDefault()} onDrop={e => drop(e, day)}>
+                <small>{day.getDate()}</small>
+                {shown.filter(p => sameDay(new Date(p.scheduledAt!), day)).map(event)}
+              </div>
             ))}
           </div>
-        ))}
-      </div>
-      <h2>Bulk schedule from CSV</h2>
-      <p className="hint">Two columns: text, scheduled time. Tick the accounts first.</p>
-      <div className="row">{accounts.data?.map(a => (
-        <label key={a.id} className="check"><input type="checkbox" checked={picked.includes(a.id)} onChange={() => setPicked(p => (p.includes(a.id) ? p.filter(x => x !== a.id) : [...p, a.id]))} />{a.displayName}</label>
-      ))}</div>
-      <input type="file" accept=".csv,text/csv" disabled={!picked.length} onChange={e => { const f = e.target.files?.[0]; if (f) void bulk(f); e.target.value = ''; }} />
-    </Page>
+        ) : (
+          <div className="timegrid" ref={grid} style={{ '--days': days.length } as React.CSSProperties}>
+            <div className="time-head" />
+            {days.map(d => <div key={d.toISOString()} className={`time-head ${sameDay(d, new Date()) ? 'today' : ''}`}>{d.toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</div>)}
+            {HOURS.map(h => [
+              <div key={h} className="hour" data-hour={h}>{new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}</div>,
+              ...days.map(d => (
+                <div key={`${h}-${d.getDate()}`} className="slot" onClick={() => newAt(d, h)} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, d, h)}>
+                  {shown.filter(p => { const at = new Date(p.scheduledAt!); return sameDay(at, d) && at.getHours() === h; }).map(event)}
+                </div>
+              )),
+            ])}
+          </div>
+        )}
+        <p className="hint">Click an empty slot to write a post. Drag a scheduled post to move it.</p>
+        <details>
+          <summary>Bulk schedule from a CSV file</summary>
+          <p className="hint">Two columns: text, scheduled time. Tick the accounts first.</p>
+          <div className="row">{accounts.data?.map(a => (
+            <label key={a.id} className="check"><input type="checkbox" checked={picked.includes(a.id)} onChange={() => setPicked(p => (p.includes(a.id) ? p.filter(x => x !== a.id) : [...p, a.id]))} />{a.displayName}</label>
+          ))}</div>
+          <input type="file" accept=".csv,text/csv" disabled={!picked.length} onChange={e => { const f = e.target.files?.[0]; if (f) void bulk(f); e.target.value = ''; }} />
+        </details>
+      </section>
+    </div>
   );
 }

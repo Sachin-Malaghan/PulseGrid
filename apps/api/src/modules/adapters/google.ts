@@ -41,7 +41,7 @@ export function youtube(env: AdapterEnv): PlatformAdapter {
         headers: { 'x-upload-content-length': String(bytes.length), 'x-upload-content-type': video.mimeType },
         json: {
           snippet: { title: String(input.overrides.title).slice(0, 100), description: input.text },
-          status: { privacyStatus: input.overrides.privacy ?? 'public', selfDeclaredMadeForKids: false },
+          status: { ...(input.publishAt ? { privacyStatus: 'private', publishAt: input.publishAt.toISOString() } : { privacyStatus: input.overrides.privacy ?? 'public' }), selfDeclaredMadeForKids: false },
         },
       });
       const location = session.headers.get('location');

@@ -31,7 +31,7 @@
 | Kubernetes, Kafka, ClickHouse, multi-region | Not built | Later tiers |
 | Contract tests for every adapter | Bluesky, X, LinkedIn, Telegram, Mastodon | |
 
-There is no landing page, privacy policy or terms.
+There is no landing page. Privacy and terms pages are drafts. Later changes are tracked in `update-checklist.md`.
 
 ## On this development PC
 

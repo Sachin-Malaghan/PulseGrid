@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, useAction, useData, when } from '../api.ts';
-import { Badge, Empty, ErrorText, Page } from '../ui.tsx';
+import { Badge, Empty, ErrorText, Page, Platform } from '../ui.tsx';
 
 interface Thread { id: string; platform: string; accountName: string; status: string; labels: string[]; lastBody: string; lastAuthor: string; lastMessageAt: string }
 interface Message { id: string; author: string; body: string; direction: 'in' | 'out'; state: string; error: string | null; at: string }
@@ -52,7 +52,7 @@ export function Inbox() {
             {threads.data?.items.map(t => (
               <li key={t.id} className={t.id === open ? 'selected' : ''}>
                 <button className="link" onClick={() => setOpen(t.id)}><strong>{t.lastAuthor}</strong>: {t.lastBody?.slice(0, 80)}</button>
-                <div className="row"><span className="chip">{t.platform}: {t.accountName}</span>{t.labels.map(l => <span className="chip" key={l}>{l}</span>)}<small>{when(t.lastMessageAt)}</small></div>
+                <div className="row"><Platform id={t.platform} />{t.labels.map(l => <span className="chip" key={l}>{l}</span>)}<small>{when(t.lastMessageAt)}</small></div>
               </li>
             ))}
           </ul>
@@ -77,7 +77,7 @@ export function Inbox() {
                   {m.direction === 'out' && (
                     <div className="row">
                       <Badge status={m.state} />
-                      {(m.state === 'draft' || m.state === 'failed') && <button className="secondary" onClick={() => run(async () => { await api(`/replies/${m.id}/send`, 'POST', {}); thread.reload(); })}>Send</button>}
+                      {(m.state === 'draft' || m.state === 'failed') && <button className="secondary" onClick={() => run(async () => { await api(`/replies/${m.id}/send`, 'POST', {}); thread.reload(); setTimeout(thread.reload, 2000); setTimeout(thread.reload, 6000); })}>Send</button>}
                       {m.error && <span className="error">{m.error}</span>}
                     </div>
                   )}
@@ -88,7 +88,7 @@ export function Inbox() {
                 {saved.data?.filter(s => s.kind === 'reply').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
               <textarea rows={3} aria-label="Reply" value={reply} onChange={e => setReply(e.target.value)} />
-              <button disabled={busy || !reply.trim()} onClick={() => run(async () => { await api(`/inbox/${open}/reply`, 'POST', { body: reply }); setReply(''); thread.reload(); })}>Reply</button>
+              <button disabled={busy || !reply.trim()} onClick={() => run(async () => { await api(`/inbox/${open}/reply`, 'POST', { body: reply }); setReply(''); thread.reload(); setTimeout(thread.reload, 2000); setTimeout(thread.reload, 6000); })}>Reply</button>
             </>
           )}
         </section>

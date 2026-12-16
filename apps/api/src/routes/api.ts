@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { DELEGABLE_SCOPES, ROLES, postInputSchema, type Scope } from '@pulsegrid/shared';
+import { capabilitiesFor, DELEGABLE_SCOPES, PLATFORM_IDS, ROLES, postInputSchema, type Scope } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { id } from '../lib/crypto.ts';
@@ -16,6 +16,13 @@ import * as events from '../modules/events.ts';
 import * as inbox from '../modules/inbox.ts';
 import * as media from '../modules/media.ts';
 import * as posts from '../modules/posts.ts';
+import { deletePublished, editPublished } from '../modules/published.ts';
+import { runPreflight } from '../modules/preflight.ts';
+import { listQuotas } from '../modules/quota.ts';
+import { createFeed, deleteFeed, listFeeds } from '../modules/feeds.ts';
+import { createRule, deleteRule, listRules, RULE_ACTIONS, RULE_METRICS } from '../modules/automations.ts';
+import * as tools from '../modules/tools.ts';
+import * as growth from '../modules/growth.ts';
 import * as uploads from '../modules/uploads.ts';
 import * as workspaces from '../modules/workspaces.ts';
 import { refreshPostStatus } from '../modules/publisher.ts';
@@ -65,19 +72,40 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
     const u = await ctx.db.one('select id, email, name, totp_enabled from users where id = $1', [req.actor.userId]);
     return { user: { id: u.id, email: u.email, name: u.name, totpEnabled: u.totp_enabled }, workspaceId: req.actor.workspaceId, role: req.actor.role, scopes: req.actor.scopes, workspaces: req.actor.type === 'user' ? await workspaces.myWorkspaces(ctx, req.actor.userId) : [] };
   });
-  app.get('/platforms', async req => { scope(req, 'read'); return connections.platformCatalog(adapters); });
+  app.get('/platforms', async req => { scope(req, 'read'); return connections.platformCatalog(ctx, adapters); });
+
+  app.get('/platforms/:platform/capabilities', async req => {
+    scope(req, 'read');
+    const platform = PLATFORM_IDS.find(p => p === P(req, 'platform'));
+    if (!platform) throw notFound('Platform');
+    return capabilitiesFor(platform);
+  });
+  app.get('/quotas', async req => listQuotas(ctx, scope(req, 'read').workspaceId));
 
   // ---- Connections ----
+  app.post('/connections/:id/preflight', async req => { writer(req); return runPreflight(ctx, adapters, scope(req, 'read').workspaceId, P(req, 'id')); });
   app.get('/accounts', async req => connections.listAccounts(ctx, scope(req, 'read').workspaceId));
   app.post('/accounts/:platform', async req => {
     const actor = manager(req); await steppedUp(req);
-    return connections.connectWithCredentials(ctx, adapters, actor, P(req, 'platform') as any, body(req, z.record(z.string(), z.string())));
+    const saved = await connections.connectWithCredentials(ctx, adapters, actor, P(req, 'platform') as any, body(req, z.record(z.string(), z.string())));
+    // The connection stands even if a check cannot run now.
+    for (const a of saved) a.preflight = await runPreflight(ctx, adapters, actor.workspaceId, a.id).catch(() => null);
+    return saved;
   });
   app.post('/accounts/:platform/oauth', async req => {
     const actor = manager(req); await steppedUp(req);
     return connections.startOAuth(ctx, adapters, actor, P(req, 'platform') as any);
   });
   app.delete('/accounts/:id', async req => { await connections.disconnect(ctx, manager(req), P(req, 'id')); return { ok: true }; });
+
+  // ---- Grow: customer photos, brand voice, locations ----
+  app.get('/share-link', async req => growth.uploadLink(ctx, scope(req, 'read').workspaceId));
+  app.put('/share-link', async req => growth.createUploadLink(ctx, manager(req), body(req, z.object({ message: z.string().max(300).default('') })).message));
+  app.delete('/share-link', async req => { await growth.removeUploadLink(ctx, manager(req)); return { ok: true }; });
+  app.get('/customer-photos', async req => growth.customerPhotos(ctx, scope(req, 'read').workspaceId));
+  app.get('/brand-voice', async req => growth.brandVoice(ctx, scope(req, 'read').workspaceId));
+  app.put('/brand-voice', async req => { await growth.setBrandVoice(ctx, human(req), body(req, z.object({ text: z.string().max(4000) })).text); return { ok: true }; });
+  app.get('/locations', async req => growth.locations(ctx, human(req).userId));
 
   // ---- Media ----
   app.get('/media', async req => media.listMedia(ctx, scope(req, 'read').workspaceId, Number(Q(req).limit ?? 50), Q(req).cursor));
@@ -90,6 +118,11 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
       return media.upload(ctx, storage, actor, file.filename, await file.toBuffer(), (file.fields.folder as any)?.value ?? '');
     }
     return media.uploadFromUrl(ctx, storage, actor, body(req, z.object({ url: z.url() })).url);
+  });
+  app.post('/media/:id/variants', async req => {
+    writer(req);
+    const b = body(req, z.object({ ratio: z.enum(['1:1', '4:5', '9:16', '16:9']), focalX: z.number().min(0).max(1).optional(), focalY: z.number().min(0).max(1).optional() }));
+    return media.crop(ctx, storage, scope(req, 'media'), P(req, 'id'), b.ratio, b.focalX, b.focalY);
   });
   app.delete('/media/:id', async req => { writer(req); await media.deleteMedia(ctx, storage, scope(req, 'media'), P(req, 'id')); return { ok: true }; });
   app.post('/uploads', async req => {
@@ -127,6 +160,13 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   app.post('/posts/:id/cancel', async req => { writer(req); return posts.cancelPost(ctx, scope(req, 'publish'), P(req, 'id')); });
   app.delete('/posts/:id', async req => { writer(req); await posts.deletePost(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
   app.post('/posts/:id/targets/:targetId/retry', async req => { writer(req); return posts.retryTarget(ctx, scope(req, 'publish'), P(req, 'id'), P(req, 'targetId')); });
+  app.post('/posts/:id/targets/:targetId/resume', async req => { writer(req); return posts.retryTarget(ctx, scope(req, 'publish'), P(req, 'id'), P(req, 'targetId')); });
+  app.put('/posts/:id/targets/:targetId/remote', async req => {
+    writer(req);
+    const b = body(req, z.object({ text: z.string().max(70000), position: z.number().int().min(0).optional() }));
+    return editPublished(ctx, adapters, scope(req, 'publish'), P(req, 'id'), P(req, 'targetId'), b.text, b.position);
+  });
+  app.delete('/posts/:id/targets/:targetId/remote', async req => { writer(req); return deletePublished(ctx, adapters, scope(req, 'publish'), P(req, 'id'), P(req, 'targetId')); });
   app.post('/posts/:id/targets/:targetId/posted', async req => {
     writer(req);
     return posts.markPosted(ctx, scope(req, 'publish'), P(req, 'id'), P(req, 'targetId'), body(req, z.object({ url: z.string().optional() })).url, postId => refreshPostStatus(ctx, postId));
@@ -160,7 +200,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   app.get('/templates', async req => ctx.db.many('select id, name, body, kind from templates where workspace_id = $1 order by name', [scope(req, 'read').workspaceId]));
   app.post('/templates', async req => {
     const actor = scope(req, 'draft'); writer(req);
-    const b = body(req, z.object({ name: z.string().min(1).max(100), body: z.string().max(20000), kind: z.enum(['post', 'reply', 'brand_voice']).default('post') }));
+    const b = body(req, z.object({ name: z.string().min(1).max(100), body: z.string().max(20000), kind: z.enum(['post', 'reply', 'brand_voice', 'signature']).default('post') }));
     const templateId = id('tpl');
     await ctx.db.query('insert into templates (id, workspace_id, name, body, kind) values ($1,$2,$3,$4,$5)', [templateId, actor.workspaceId, b.name, b.body, b.kind]);
     return { id: templateId };
@@ -170,6 +210,69 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
     await ctx.db.query('delete from templates where id = $1 and workspace_id = $2', [P(req, 'id'), scope(req, 'draft').workspaceId]);
     return { ok: true };
   });
+
+  // ---- Channel sets and feeds ----
+  app.get('/sets', async req => (await ctx.db.many('select id, name, account_ids from channel_sets where workspace_id = $1 order by name', [scope(req, 'read').workspaceId]))
+    .map(s => ({ id: s.id, name: s.name, accountIds: s.account_ids })));
+  app.post('/sets', async req => {
+    const actor = scope(req, 'draft'); writer(req);
+    const b = body(req, z.object({ name: z.string().trim().min(1).max(60), accountIds: z.array(z.string()).min(1).max(100) }));
+    const own = await ctx.db.many('select id from social_accounts where workspace_id = $1', [actor.workspaceId]);
+    const ids = b.accountIds.filter(a => own.some(o => o.id === a));
+    if (!ids.length) throw badRequest('Choose at least one connected account');
+    const setId = id('set');
+    await ctx.db.query('insert into channel_sets (id, workspace_id, name, account_ids) values ($1,$2,$3,$4)', [setId, actor.workspaceId, b.name, JSON.stringify(ids)]);
+    return { id: setId };
+  });
+  app.delete('/sets/:id', async req => {
+    writer(req);
+    await ctx.db.query('delete from channel_sets where id = $1 and workspace_id = $2', [P(req, 'id'), scope(req, 'draft').workspaceId]);
+    return { ok: true };
+  });
+  app.get('/feeds', async req => listFeeds(ctx, scope(req, 'read').workspaceId));
+  app.post('/feeds', async req => {
+    const b = body(req, z.object({
+      url: z.string().url().max(2000), accountIds: z.array(z.string()).min(1).max(20),
+      template: z.string().min(1).max(2000).default('{title}\n\n{link}'), mode: z.enum(['draft', 'publish']).default('draft'),
+    }));
+    return createFeed(ctx, scope(req, 'draft'), b);
+  });
+  app.delete('/feeds/:id', async req => { await deleteFeed(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
+
+  // ---- Automations ----
+  app.get('/automations', async req => listRules(ctx, scope(req, 'read').workspaceId));
+  app.post('/automations', async req => {
+    const b = body(req, z.object({
+      name: z.string().trim().min(1).max(80), metric: z.enum(RULE_METRICS), threshold: z.number().int().min(1).max(1e9), action: z.enum(RULE_ACTIONS),
+      text: z.string().max(5000).default(''), accountIds: z.array(z.string()).max(50).default([]), targetAccountIds: z.array(z.string()).max(20).default([]),
+      mode: z.enum(['draft', 'publish']).default('draft'),
+    }));
+    return createRule(ctx, scope(req, 'draft'), b);
+  });
+  app.delete('/automations/:id', async req => { await deleteRule(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
+
+  // ---- Outside tools ----
+  const toolKind = (req: FastifyRequest) => {
+    const kind = tools.TOOL_KINDS.find(k => k === P(req, 'kind'));
+    if (!kind) throw notFound('Tool');
+    return kind;
+  };
+  app.get('/tools', async req => tools.listTools(ctx, scope(req, 'read').workspaceId));
+  app.get('/tools/available', async req => { scope(req, 'read'); return tools.availableTools(ctx); });
+  app.put('/tools/:kind', async req => {
+    const b = body(req, z.object({ apiKey: z.string().min(8).max(500), domain: z.string().max(200).optional() }));
+    await tools.saveTool(ctx, scope(req, 'draft'), toolKind(req), b.apiKey, b.domain);
+    return { ok: true };
+  });
+  app.delete('/tools/:kind', async req => { await tools.removeTool(ctx, scope(req, 'draft'), toolKind(req)); return { ok: true }; });
+  app.post('/tools/shorten', async req => {
+    const actor = scope(req, 'draft'); writer(req);
+    return tools.shorten(ctx, actor.workspaceId, body(req, z.object({ text: z.string().max(70000) })).text);
+  });
+  app.get('/tools/hubspot/posts', async req => tools.hubspotPosts(ctx, scope(req, 'draft').workspaceId));
+  app.get('/tools/reelfarm/videos', async req => tools.reelfarmVideos(ctx, scope(req, 'media').workspaceId));
+  app.post('/tools/heygen/videos', async req => tools.heygenCreate(ctx, scope(req, 'media'), body(req, z.object({ prompt: z.string().trim().min(1).max(16000) })).prompt));
+  app.get('/tools/heygen/videos/:id', async req => tools.heygenStatus(ctx, scope(req, 'media').workspaceId, P(req, 'id')));
 
   // ---- Inbox ----
   app.get('/inbox', async req => inbox.listThreads(ctx, scope(req, 'inbox.read'), Q(req)));

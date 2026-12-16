@@ -1,10 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useData, when } from '../api.ts';
-import { Empty, ErrorText, Page } from '../ui.tsx';
+import { Empty, ErrorText, Page, Platform } from '../ui.tsx';
 
 interface Group { key: string; posts: number; engagement: number | null; impressions: number | null; likes: number | null; comments: number | null; shares: number | null }
+interface Totals { posts: number; engagement: number | null; impressions: number | null; views: number | null; engagementRate: number | null }
 interface Report {
+  summary: Totals; previous: Totals;
+  byAccount: (Group & { name: string; followers: number | null; followerChange: number | null })[];
+  byContent: (Group & { views: number | null })[];
+  heatmap: { weekday: number; hourUtc: number; avgEngagement: number; posts: number }[];
+  posts: { targetId: string; postId: string; platform: string; accountName: string; text: string; publishedAt: string; engagement: number | null; engagementRate: number | null; metrics: { impressions: number | null; views: number | null; likes: number | null; comments: number | null; shares: number | null; clicks: number | null } }[];
   days: number; freshness: string | null; byPlatform: Group[]; byDay: Group[];
   bestTimes: { weekday: number; hourUtc: number; avgEngagement: number; posts: number }[];
   topPosts: { targetId: string; postId: string; platform: string; text: string; engagement: number; url: string | null }[];
@@ -30,6 +36,42 @@ function Bars({ title, rows }: { title: string; rows: { label: string; value: nu
   );
 }
 
+const pct = (n: number | null) => (n === null ? 'n/a' : `${(n * 100).toFixed(1)}%`);
+
+function Tile({ label, value, before, format = (n: number) => n.toLocaleString() }: { label: string; value: number | null; before: number | null; format?: (n: number) => string }) {
+  const change = value !== null && before ? ((value - before) / before) * 100 : null;
+  return (
+    <div className="stat">
+      <small>{label}</small>
+      <b>{value === null ? 'n/a' : format(value)}</b>
+      <small>{change === null ? 'no earlier data' : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(0)}% on the period before`}</small>
+    </div>
+  );
+}
+
+/** Average engagement by weekday and hour; one hue, darker means more. */
+function Heatmap({ cells }: { cells: Report['heatmap'] }) {
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const max = Math.max(1, ...cells.map(c => c.avgEngagement));
+  return (
+    <figure className="chart">
+      <figcaption>When posts do best (UTC)</figcaption>
+      <div className="heat">
+        {days.map((day, d) => (
+          <div key={day} className="heat-row">
+            <span>{day}</span>
+            {Array.from({ length: 24 }, (_, h) => {
+              const c = cells.find(x => x.weekday === d && x.hourUtc === h);
+              const text = `${day} ${String(h).padStart(2, '0')}:00, ${c ? `${c.avgEngagement.toFixed(1)} average engagement from ${c.posts}` : 'no posts'}`;
+              return <i key={h} title={text} aria-label={text} style={c ? { background: `color-mix(in srgb, #4f46e5 ${20 + (80 * c.avgEngagement) / max}%, transparent)` } : undefined} />;
+            })}
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
 export function Analytics() {
   const [days, setDays] = useState(30);
   const { data, error } = useData<Report>(`/analytics?days=${days}`);
@@ -47,12 +89,40 @@ export function Analytics() {
       {data && !!data.byPlatform.length && (
         <>
           <p className="hint">{data.freshness ? `Metrics as of ${when(data.freshness)}.` : 'Metrics are collected 1 hour, 1 day, 7 days and 30 days after publishing.'} Engagement is likes + comments + shares.</p>
+          <div className="stats">
+            <Tile label="Posts" value={data.summary.posts} before={data.previous.posts} />
+            <Tile label="Engagement" value={data.summary.engagement} before={data.previous.engagement} />
+            <Tile label="Impressions" value={data.summary.impressions} before={data.previous.impressions} />
+            <Tile label="Views" value={data.summary.views} before={data.previous.views} />
+            <Tile label="Engagement rate" value={data.summary.engagementRate} before={data.previous.engagementRate} format={n => pct(n)} />
+          </div>
           <Bars title="Engagement by platform" rows={measured(data.byPlatform)} />
           <Bars title="Engagement by publish date" rows={measured(data.byDay)} />
           <table>
             <thead><tr><th>Platform</th><th>Posts</th><th>Impressions</th><th>Likes</th><th>Comments</th><th>Shares</th></tr></thead>
-            <tbody>{data.byPlatform.map(g => <tr key={g.key}><td>{g.key}</td><td>{g.posts}</td><td>{num(g.impressions)}</td><td>{num(g.likes)}</td><td>{num(g.comments)}</td><td>{num(g.shares)}</td></tr>)}</tbody>
+            <tbody>{data.byPlatform.map(g => <tr key={g.key}><td><Platform id={g.key} /></td><td>{g.posts}</td><td>{num(g.impressions)}</td><td>{num(g.likes)}</td><td>{num(g.comments)}</td><td>{num(g.shares)}</td></tr>)}</tbody>
           </table>
+          <h2>Accounts</h2>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Account</th><th>Posts</th><th>Engagement</th><th>Followers</th><th>Change</th></tr></thead>
+            <tbody>{data.byAccount.map(a => <tr key={a.key}><td>{a.name}</td><td>{a.posts}</td><td>{num(a.engagement)}</td><td>{num(a.followers)}</td><td>{a.followerChange === null ? num(null) : `${a.followerChange > 0 ? '+' : ''}${a.followerChange}`}</td></tr>)}</tbody>
+          </table></div>
+          <h2>Text, images and video</h2>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Type</th><th>Posts</th><th>Engagement per post</th><th>Views</th></tr></thead>
+            <tbody>{data.byContent.map(c => <tr key={c.key}><td>{c.key}</td><td>{c.posts}</td><td>{c.engagement === null ? num(null) : (c.engagement / c.posts).toFixed(1)}</td><td>{num(c.views)}</td></tr>)}</tbody>
+          </table></div>
+          {!!data.heatmap.length && <Heatmap cells={data.heatmap} />}
+          <h2>Every post</h2>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Post</th><th>Account</th><th>Impressions</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Clicks</th><th>Rate</th></tr></thead>
+            <tbody>{data.posts.slice(0, 100).map(p => (
+              <tr key={p.targetId}>
+                <td><Link to={`/compose/${p.postId}`}>{p.text.slice(0, 40) || '(media)'}</Link></td><td>{p.accountName}</td>
+                <td>{num(p.metrics.impressions)}</td><td>{num(p.metrics.views)}</td><td>{num(p.metrics.likes)}</td><td>{num(p.metrics.comments)}</td><td>{num(p.metrics.shares)}</td><td>{num(p.metrics.clicks)}</td><td>{pct(p.engagementRate)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
           {!!data.bestTimes.length && (
             <>
               <h2>Best times so far</h2>
@@ -60,7 +130,7 @@ export function Analytics() {
             </>
           )}
           {!!data.topPosts.length && <h2>Top posts</h2>}
-          <ul className="list">{data.topPosts.map(p => <li key={p.targetId}><Link to={`/compose/${p.postId}`}>{p.text}</Link><div className="row"><span className="chip">{p.platform}</span><small>{p.engagement} engagement</small></div></li>)}</ul>
+          <ul className="list">{data.topPosts.map(p => <li key={p.targetId}><Link to={`/compose/${p.postId}`}>{p.text}</Link><div className="row"><Platform id={p.platform} /><small>{p.engagement} engagement</small></div></li>)}</ul>
         </>
       )}
     </Page>

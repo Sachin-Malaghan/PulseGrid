@@ -24,6 +24,8 @@ import { createProvider } from './modules/auth/oauth.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { readSession, resolveBearer } from './modules/auth/guard.ts';
 import { finishOAuth } from './modules/connections.ts';
+import { runPreflight } from './modules/preflight.ts';
+import * as growth from './modules/growth.ts';
 import { checkSignature, createStorage, MAX_UPLOAD, type Storage } from './modules/media.ts';
 import { paymentProviders } from './modules/billing.ts';
 import { mcpHandler } from './modules/mcp.ts';
@@ -173,6 +175,10 @@ export async function buildApp({ ctx, adapters, storage }: Services): Promise<Fa
     if (q.error || !q.code || !q.state) return back({ error: q.error ?? 'Connection was cancelled' });
     try {
       const saved = await finishOAuth(ctx, adapters, session.userId, platform, q.code, q.state);
+      for (const a of saved) {
+        const row = await ctx.db.one('select workspace_id from social_accounts where id = $1', [a.id]);
+        await runPreflight(ctx, adapters, row!.workspace_id, a.id).catch(() => null);
+      }
       return back({ connected: String(saved.length) });
     } catch (e: any) {
       return back({ error: e.message });
@@ -211,6 +217,21 @@ export async function buildApp({ ctx, adapters, storage }: Services): Promise<Fa
     });
   });
 
+  // ---- Public: demo requests and the customer photo page. No sign-in, so each is rate limited. ----
+  app.post('/public/demo', async req => { await growth.requestDemo(ctx, req.ip, growth.demoRequest.parse(req.body ?? {})); return { ok: true }; });
+  app.get('/public/share/:token', async req => {
+    const p = await growth.sharePage(ctx, (req.params as any).token);
+    return { name: p.name, message: p.message };
+  });
+  app.post('/public/share/:token', async req => {
+    if (!req.isMultipart()) throw new AppError(400, 'bad_request', 'No photo');
+    const file = await req.file({ limits: { fileSize: growth.MAX_PHOTO } });
+    if (!file) throw new AppError(400, 'bad_request', 'No photo');
+    const value = (name: string) => String((file.fields[name] as any)?.value ?? '');
+    await growth.receivePhoto(ctx, storage, req.ip, (req.params as any).token, await file.toBuffer(), { handle: value('handle'), note: value('note'), consent: value('consent') });
+    return { ok: true };
+  });
+
   await app.register(async scope => apiRoutes(scope, ctx, { provider, adapters, storage }), { prefix: '/api/v1' });
 
   // ---- Web app (single-page) ----
@@ -218,7 +239,7 @@ export async function buildApp({ ctx, adapters, storage }: Services): Promise<Fa
   if (existsSync(web)) {
     await app.register(fastifyStatic, { root: web, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
-      const api = /^\/(api|auth|oauth|webhooks|media\/|mcp)/.test(req.url) && !req.url.startsWith('/auth/verify');
+      const api = /^\/(api|auth|oauth|webhooks|public|media\/|mcp)/.test(req.url) && !req.url.startsWith('/auth/verify');
       if (req.method !== 'GET' || api) return reply.status(404).send({ error: { code: 'not_found', message: 'Not found', requestId: req.id } });
       return reply.sendFile('index.html');
     });

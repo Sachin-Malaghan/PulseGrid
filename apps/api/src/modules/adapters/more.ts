@@ -115,7 +115,7 @@ export function reddit(env: AdapterEnv): PlatformAdapter {
   return {
     platform: 'reddit',
     configured: () => !!(cid && secret),
-    authUrl: ({ state, redirectUri }) => `https://www.reddit.com/api/v1/authorize?${query({ client_id: cid, redirect_uri: redirectUri, state, response_type: 'code', duration: 'permanent', scope: 'identity submit read privatemessages' })}`,
+    authUrl: ({ state, redirectUri }) => `https://www.reddit.com/api/v1/authorize?${query({ client_id: cid, redirect_uri: redirectUri, state, response_type: 'code', duration: 'permanent', scope: 'identity submit edit read privatemessages' })}`,
     async exchangeCode({ code, redirectUri }) {
       const t = await token({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
       const me = await api(t.accessToken, '/api/v1/me');
@@ -203,12 +203,17 @@ export function assisted(): PlatformAdapter {
 export function sandbox(env: AdapterEnv): PlatformAdapter {
   const published = new Map<string, { text: string; at: Date; id: string }[]>();
   const flaky = new Set<string>();
+  const refused = new Set<string>();
   return {
     platform: 'sandbox',
     configured: () => env.env.ENABLE_SANDBOX !== 'false',
     async connect({ label }) { return [{ externalId: sha256(label || 'sandbox').slice(0, 16), displayName: label || 'Sandbox account', accessToken: 'sandbox-token' }]; },
     async publish(a, input) {
       if (input.text.includes('[fail]')) throw new PlatformError('permanent', 'Sandbox: rejected on purpose');
+      if (input.text.includes('[fail-once]') && !refused.has(input.idempotencyKey)) {
+        refused.add(input.idempotencyKey);
+        throw new PlatformError('permanent', 'Sandbox: rejected once on purpose');
+      }
       if (input.text.includes('[flaky]') && !flaky.has(input.idempotencyKey)) {
         flaky.add(input.idempotencyKey);
         throw new PlatformError('transient', 'Sandbox: temporary error');

@@ -1,6 +1,6 @@
 // Drafts, targets, approvals and scheduling (design §12 steps 1-3). REST, MCP and CLI all go through here.
 import {
-  PLATFORMS, postInputSchema, validateForPlatform, type ParsedPostInput, type PlatformId, type Post, type PostInput, type ValidationResult,
+  PLATFORMS, postInputSchema, validateThread, type ParsedPostInput, type PlatformId, type Post, type PostInput, type ThreadCheck,
 } from '@pulsegrid/shared';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256 } from '../lib/crypto.ts';
@@ -9,21 +9,27 @@ import { requireHuman } from './auth/guard.ts';
 import { getMediaRows } from './media.ts';
 import { assertCanWrite, checkContent, checkPlatforms, decideOutbound } from './policy.ts';
 import { planLimit } from './billing.ts';
+import { readSegments } from './segments.ts';
 
 export const publishJobKey = (targetId: string) => `publish:${targetId}`;
 
 export async function toPost(ctx: Ctx, r: any): Promise<Post> {
-  const media = await ctx.db.many('select media_id from post_media where post_id = $1 order by position', [r.id]);
+  const segments = await readSegments(ctx, r.id);
+  const parts = await ctx.db.many(
+    `select s.* from post_target_segments s join post_targets t on t.id = s.target_id where t.post_id = $1 order by s.position`, [r.id]);
   const targets = await ctx.db.many(
     `select t.*, a.display_name from post_targets t join social_accounts a on a.id = t.social_account_id where t.post_id = $1 order by t.platform, a.display_name`, [r.id]);
   return {
-    id: r.id, text: r.base_text, mediaIds: media.map(m => m.media_id), status: r.status,
+    id: r.id, text: r.base_text, mediaIds: segments[0]!.media.map(m => m.id), status: r.status,
+    segments: segments.map(s => ({ text: s.text, mediaIds: s.media.map(m => m.id) })),
+    altText: Object.fromEntries(segments.flatMap(s => s.media).filter(m => m.alt).map(m => [m.id, m.alt!])),
     scheduledAt: r.scheduled_at ? new Date(r.scheduled_at).toISOString() : null, timezone: r.timezone,
     repeatEveryDays: r.repeat_every_days, authorType: r.author_type, createdAt: new Date(r.created_at).toISOString(),
     targets: targets.map(t => ({
       id: t.id, accountId: t.social_account_id, platform: t.platform, accountName: t.display_name, status: t.status, text: t.text_override,
       overrides: t.override_payload, externalUrl: t.external_url, lastError: t.last_error, attempts: t.attempt_count,
-      publishedAt: t.published_at ? new Date(t.published_at).toISOString() : null,
+      publishedAt: t.published_at ? new Date(t.published_at).toISOString() : null, contentType: t.content_type, firstComment: t.first_comment, scheduleMode: t.schedule_mode === 'platform' ? 'platform' : 'internal',
+      segments: parts.filter(s => s.target_id === t.id).map(s => ({ position: s.position, text: s.text, status: s.status, externalUrl: s.external_url, error: s.error })),
     })),
   };
 }
@@ -58,43 +64,66 @@ async function resolveTargets(ctx: Ctx, workspaceId: string, input: ParsedPostIn
   for (const t of input.targets) {
     const account = await ctx.db.one('select * from social_accounts where id = $1 and workspace_id = $2', [t.accountId, workspaceId]);
     if (!account) throw notFound(`Account ${t.accountId}`);
-    out.push({ account, text: t.text, overrides: t.overrides });
+    out.push({ account, text: t.text, overrides: { ...t.overrides, ...t.platformFields, ...(t.poll ? { poll: t.poll } : {}) }, firstComment: t.firstComment, contentType: t.contentType, scheduleMode: t.scheduleMode });
   }
   if (new Set(input.targets.map(t => t.accountId)).size !== input.targets.length) throw badRequest('Each account may be selected once');
   return out;
 }
 
-export interface TargetCheck extends ValidationResult { accountId: string; platform: string; accountName: string }
+/** Old clients send text and mediaIds; a thread sends segments. Internally everything is segments. */
+const inputSegments = (p: ParsedPostInput) => p.segments ?? [{ text: p.text, mediaIds: p.mediaIds }];
+/** Keeps text and mediaIds equal to the first segment. */
+function parseInput(input: PostInput): ParsedPostInput {
+  const p = postInputSchema.parse(input);
+  const first = p.segments?.[0];
+  return first ? { ...p, text: first.text, mediaIds: first.mediaIds } : p;
+}
+
+export interface TargetCheck extends ThreadCheck { accountId: string; platform: string; accountName: string }
 
 /** Dry run: what each platform would accept. */
 export async function validatePost(ctx: Ctx, actor: Actor, input: PostInput): Promise<TargetCheck[]> {
-  const parsed = postInputSchema.parse(input);
-  const media = (await getMediaRows(ctx, actor.workspaceId, parsed.mediaIds)).map(m => ({ id: m.id, mimeType: m.mime_type, sizeBytes: Number(m.size_bytes) }));
+  const parsed = parseInput(input);
+  const segments: { text: string; media: { id: string; mimeType: string; sizeBytes: number; alt?: string }[] }[] = [];
+  for (const s of inputSegments(parsed)) {
+    const media = (await getMediaRows(ctx, actor.workspaceId, s.mediaIds)).map(m => ({ id: m.id as string, mimeType: m.mime_type as string, sizeBytes: Number(m.size_bytes), alt: parsed.altText[m.id as string] }));
+    segments.push({ text: s.text, media });
+  }
   return (await resolveTargets(ctx, actor.workspaceId, parsed)).map(t => ({
     accountId: t.account.id, platform: t.account.platform, accountName: t.account.display_name,
-    ...validateForPlatform(t.account.platform as PlatformId, { text: t.text ?? parsed.text, media, overrides: t.overrides }),
+    ...validateThread(t.account.platform as PlatformId, { segments, text: t.text, overrides: t.overrides, firstComment: t.firstComment, contentType: t.contentType, scheduleMode: t.scheduleMode }),
   }));
 }
 
 async function writeContent(ctx: Ctx, actor: Actor, postId: string, input: ParsedPostInput) {
-  await getMediaRows(ctx, actor.workspaceId, input.mediaIds);
+  const segments = inputSegments(input);
+  for (const s of segments) await getMediaRows(ctx, actor.workspaceId, s.mediaIds);
   const targets = await resolveTargets(ctx, actor.workspaceId, input);
   await checkPlatforms(ctx, actor, targets.map(t => t.account.platform));
-  await checkContent(ctx, actor, [input.text, ...targets.map(t => t.text ?? '')]);
+  await checkContent(ctx, actor, [...segments.map(s => s.text), ...targets.flatMap(t => [t.text ?? '', t.firstComment ?? ''])]);
+  await ctx.db.query('delete from post_segments where post_id = $1', [postId]);
+  for (const [position, s] of segments.entries()) {
+    const segmentId = id('seg');
+    await ctx.db.query('insert into post_segments (id, post_id, position, text) values ($1,$2,$3,$4)', [segmentId, postId, position, s.text]);
+    for (const [i, mediaId] of s.mediaIds.entries()) {
+      await ctx.db.query('insert into segment_media (segment_id, media_id, position, alt_text) values ($1,$2,$3,$4)', [segmentId, mediaId, i, input.altText[mediaId] ?? '']);
+    }
+  }
   await ctx.db.query('delete from post_media where post_id = $1', [postId]);
   for (const [i, mediaId] of input.mediaIds.entries()) await ctx.db.query('insert into post_media (post_id, media_id, position) values ($1,$2,$3)', [postId, mediaId, i]);
   await ctx.db.query('delete from post_targets where post_id = $1', [postId]);
   for (const t of targets) {
     const targetId = id('tgt');
     await ctx.db.query(
-      'insert into post_targets (id, workspace_id, post_id, social_account_id, platform, text_override, override_payload, idempotency_key) values ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [targetId, actor.workspaceId, postId, t.account.id, t.account.platform, t.text ?? null, t.overrides, sha256(`${postId}:${targetId}`)]);
+      'insert into post_targets (id, workspace_id, post_id, social_account_id, platform, text_override, override_payload, idempotency_key, content_type, first_comment, schedule_mode) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [targetId, actor.workspaceId, postId, t.account.id, t.account.platform, t.text ?? null, t.overrides, sha256(`${postId}:${targetId}`),
+        t.contentType ?? (segments.length > 1 && t.text == null ? 'thread' : 'feed'), t.firstComment ?? null, t.scheduleMode ?? 'internal']);
   }
 }
 
 export async function createPost(ctx: Ctx, actor: Actor, input: PostInput): Promise<Post> {
   assertCanWrite(actor);
-  const parsed = postInputSchema.parse(input);
+  const parsed = parseInput(input);
   const postId = id('post');
   await ctx.db.tx(async () => {
     await ctx.db.query(
@@ -118,10 +147,11 @@ async function closeApprovals(ctx: Ctx, postId: string) {
 /** Editing returns a post to draft and voids any approval: what was approved is what gets published. */
 export async function updatePost(ctx: Ctx, actor: Actor, postId: string, input: PostInput): Promise<Post> {
   assertCanWrite(actor);
-  const parsed = postInputSchema.parse(input);
+  const parsed = parseInput(input);
   await ctx.db.tx(async () => {
     const r = await row(ctx, actor.workspaceId, postId, true);
     if (!['draft', 'pending_approval', 'scheduled', 'cancelled'].includes(r.status)) throw conflict('Posts that are publishing or published cannot be edited');
+    await assertNotHeld(ctx, postId);
     await unqueue(ctx, postId);
     await closeApprovals(ctx, postId);
     await writeContent(ctx, actor, postId, parsed);
@@ -132,13 +162,20 @@ export async function updatePost(ctx: Ctx, actor: Actor, postId: string, input: 
   return getPost(ctx, actor.workspaceId, postId);
 }
 
+export const planOptions = (t: any) => ({ text: t.text_override, overrides: t.override_payload, firstComment: t.first_comment, contentType: t.content_type, scheduleMode: t.schedule_mode });
+
+/** Anything a platform is holding must be deleted there first, or it would still go out. */
+async function assertNotHeld(ctx: Ctx, postId: string) {
+  if (await ctx.db.one(`select 1 from post_targets where post_id = $1 and status = 'scheduled_on_platform'`, [postId])) {
+    throw conflict('A platform is holding this post. Use "Delete from platform" first.');
+  }
+}
+
 async function assertValid(ctx: Ctx, postId: string) {
-  const media = (await ctx.db.many('select m.* from post_media p join media_assets m on m.id = p.media_id where p.post_id = $1 order by p.position', [postId]))
-    .map(m => ({ id: m.id, mimeType: m.mime_type, sizeBytes: Number(m.size_bytes) }));
-  const post = (await ctx.db.one('select base_text from posts where id = $1', [postId]))!;
+  const segments = await readSegments(ctx, postId);
   const targets = await ctx.db.many('select * from post_targets where post_id = $1', [postId]);
   if (!targets.length) throw badRequest('Select at least one account');
-  const problems = targets.flatMap(t => validateForPlatform(t.platform, { text: t.text_override ?? post.base_text, media, overrides: t.override_payload })
+  const problems = targets.flatMap(t => validateThread(t.platform, { segments, ...planOptions(t) })
     .errors.map(e => `${PLATFORMS[t.platform as PlatformId].name}: ${e}`));
   if (problems.length) throw badRequest(problems.join(' '), problems);
   return targets;
@@ -146,9 +183,9 @@ async function assertValid(ctx: Ctx, postId: string) {
 
 /** Queue every unpublished target to go out at `at`. */
 async function enqueue(ctx: Ctx, workspaceId: string, postId: string, at: Date) {
-  const targets = await ctx.db.many(`update post_targets set status = 'queued', last_error = null where post_id = $1 and status in ('draft','cancelled','queued') returning id`, [postId]);
+  const targets = await ctx.db.many(`update post_targets set status = 'queued', last_error = null where post_id = $1 and status in ('draft','cancelled','queued') returning id, schedule_mode`, [postId]);
   await planLimit(ctx, workspaceId, 'postsPerMonth', targets.length);
-  for (const t of targets) await ctx.queue.add('publish', { targetId: t.id }, { workspaceId, runAt: at, dedupeKey: publishJobKey(t.id), maxAttempts: 6 });
+  for (const t of targets) await ctx.queue.add('publish', { targetId: t.id }, { workspaceId, runAt: t.schedule_mode === 'platform' ? ctx.now() : at, dedupeKey: publishJobKey(t.id), maxAttempts: 6 });
   await ctx.db.query(`update posts set status = 'scheduled', scheduled_at = $2, updated_at = $3 where id = $1`, [postId, at, ctx.now()]);
   await emit(ctx, workspaceId, 'post.scheduled', { postId, at: at.toISOString() });
 }
@@ -172,7 +209,8 @@ export async function publishPost(ctx: Ctx, actor: Actor, postId: string, at?: D
   // Policy runs before the transaction so that denials and auto-pauses are recorded even though we refuse.
   const current = await row(ctx, actor.workspaceId, postId);
   const platforms = (await ctx.db.many('select platform from post_targets where post_id = $1', [postId])).map(t => t.platform);
-  await checkContent(ctx, actor, [current.base_text, ...(await ctx.db.many('select text_override from post_targets where post_id = $1', [postId])).map(t => t.text_override ?? '')]);
+  const extra = await ctx.db.many('select text_override, first_comment from post_targets where post_id = $1', [postId]);
+  await checkContent(ctx, actor, [...(await readSegments(ctx, postId)).map(s => s.text), ...extra.flatMap(t => [t.text_override ?? '', t.first_comment ?? ''])]);
   await assertValid(ctx, postId);
   const decision = await decideOutbound(ctx, actor, { count: platforms.length, at: at ?? ctx.now(), tool: at ? 'schedule' : 'publish', platforms });
   await ctx.db.tx(async () => {
@@ -249,6 +287,7 @@ export async function cancelPost(ctx: Ctx, actor: Actor, postId: string) {
   await ctx.db.tx(async () => {
     const r = await row(ctx, actor.workspaceId, postId, true);
     if (!['scheduled', 'pending_approval'].includes(r.status)) throw conflict('Only scheduled posts can be cancelled');
+    await assertNotHeld(ctx, postId);
     await unqueue(ctx, postId);
     await closeApprovals(ctx, postId);
     await ctx.db.query(`update post_targets set status = 'cancelled' where post_id = $1 and status in ('draft','queued')`, [postId]);
@@ -265,6 +304,7 @@ export async function deletePost(ctx: Ctx, actor: Actor, postId: string) {
   await ctx.db.tx(async () => {
     const r = await row(ctx, actor.workspaceId, postId, true);
     if (r.status === 'publishing') throw conflict('This post is publishing right now');
+    await assertNotHeld(ctx, postId);
     await unqueue(ctx, postId);
     await ctx.db.query('delete from posts where id = $1', [postId]);
     await audit(ctx, actor, 'post.deleted', { postId });
@@ -276,13 +316,15 @@ export async function retryTarget(ctx: Ctx, actor: Actor, postId: string, target
   const r = await row(ctx, actor.workspaceId, postId);
   const t = await ctx.db.one(`select * from post_targets where id = $1 and post_id = $2`, [targetId, postId]);
   if (!t) throw notFound('Target');
-  if (t.status !== 'failed') throw conflict('Only failed targets can be retried');
+  if (t.status !== 'failed' && t.status !== 'partial') throw conflict('Only failed or partly published targets can be resumed');
   if (r.approval_state === 'pending') throw conflict('This post is waiting for approval');
   const decision = await decideOutbound(ctx, actor, { count: 1, at: ctx.now(), tool: 'retry', platforms: [t.platform] });
   if (decision.action === 'approval') throw new AppError(403, 'approval_required', `A person must retry this: ${decision.reason}`);
   await ctx.db.tx(async () => {
     // send_started_at is kept so the publisher checks the platform before sending again.
     await ctx.db.query(`update post_targets set status = 'queued', attempt_count = 0, last_error = null where id = $1`, [targetId]);
+    // Published parts of a thread stay published: only the rest is sent.
+    await ctx.db.query(`update post_target_segments set status = 'pending', error = null where target_id = $1 and status = 'failed'`, [targetId]);
     await ctx.db.query(`update posts set status = 'publishing' where id = $1`, [postId]);
     await ctx.queue.add('publish', { targetId, manualRetry: true }, { workspaceId: actor.workspaceId, dedupeKey: publishJobKey(targetId), maxAttempts: 6 });
     await audit(ctx, actor, 'post.retry', { postId, targetId });

@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Account, PlatformCapabilities } from '@pulsegrid/shared';
 import type { Me } from '../App.tsx';
-import { api, useAction, useData } from '../api.ts';
-import { Badge, ErrorText, Page } from '../ui.tsx';
+import { api, useAction, useData, when } from '../api.ts';
+import { Avatar, Badge, ErrorText, Page, platformColor } from '../ui.tsx';
 
 type Platform = PlatformCapabilities & { available: boolean };
 
@@ -31,9 +31,20 @@ export function Connections({ me }: { me: Me }) {
       <ErrorText error={error ?? accounts.error} />
       <ul className="list">
         {accounts.data?.map(a => (
-          <li key={a.id} className="row">
-            <strong>{a.displayName}</strong><span className="chip">{a.platform}</span><Badge status={a.status} />
+          <li key={a.id}>
+            <div className="row">
+            <Avatar id={a.platform} size={30} /><strong>{a.displayName}</strong><Badge status={a.status} />
             {manage && <button className="link" onClick={() => window.confirm(`Disconnect ${a.displayName}? Its stored tokens are deleted.`) && run(async () => { await api(`/accounts/${a.id}`, 'DELETE'); accounts.reload(); })}>Disconnect</button>}
+              <button className="link" disabled={busy} onClick={() => run(async () => { await api(`/connections/${a.id}/preflight`, 'POST', {}); accounts.reload(); })}>{a.preflight ? 'Re-check' : 'Check'}</button>
+            </div>
+            {a.preflight && (
+              <details open={!a.preflight.ok}>
+                <summary className={a.preflight.ok ? 'ok' : 'error'}>{a.preflight.ok ? 'Ready to post' : 'Needs attention'} · checked {when(a.preflight.checkedAt)}</summary>
+                <ul className="checks">
+                  {a.preflight.checks.map(c => <li key={c.id}><span className={c.ok ? 'ok' : 'error'}>{c.ok ? '✓' : '✗'}</span> {c.label}{c.fix && <small> {c.fix}</small>}</li>)}
+                </ul>
+              </details>
+            )}
           </li>
         ))}
       </ul>
@@ -49,8 +60,8 @@ export function Connections({ me }: { me: Me }) {
           <h2>Add an account</h2>
           <div className="grid">
             {platforms.data?.map(p => (
-              <figure key={p.id}>
-                <figcaption><strong>{p.name}</strong><small>{p.available ? p.note : 'Not set up on this server: app keys are missing.'}</small></figcaption>
+              <figure key={p.id} style={{ '--c': platformColor(p.id) } as React.CSSProperties}>
+                <figcaption><Avatar id={p.id} size={34} /><strong>{p.name}</strong><small>{p.available ? p.note : 'Not set up on this server: app keys are missing.'}</small></figcaption>
                 <button disabled={!p.available || busy} onClick={() => connect(p)}>Connect</button>
               </figure>
             ))}

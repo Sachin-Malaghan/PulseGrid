@@ -1,9 +1,13 @@
 // Platform capability matrix (design §3, §11). One source of truth for the API, web, mobile and MCP.
 export const PLATFORM_IDS = [
   'bluesky', 'telegram', 'linkedin', 'x', 'youtube', 'facebook', 'instagram', 'threads',
-  'tiktok', 'pinterest', 'reddit', 'mastodon', 'googlebusiness', 'tumblr', 'assisted', 'sandbox',
+  'tiktok', 'pinterest', 'reddit', 'mastodon', 'googlebusiness', 'tumblr', 'medium', 'devto', 'discord', 'slack', 'wordpress', 'lemmy', 'hashnode', 'vk', 'listmonk', 'moltbook', 'whop', 'farcaster', 'nostr', 'kick', 'twitch', 'dribbble', 'skool', 'mewe', 'assisted', 'sandbox',
 ] as const;
 export type PlatformId = (typeof PLATFORM_IDS)[number];
+
+/** Services that cost money to use through their API. Hidden unless SHOW_PAID_SERVICES=true. */
+export const PAID_PLATFORMS: PlatformId[] = ['x', 'hashnode'];
+export const PAID_TOOLS = ['heygen', 'reelfarm'];
 
 export type ConnectKind = 'oauth' | 'credentials' | 'none';
 export type MediaKind = 'image' | 'video';
@@ -79,7 +83,7 @@ export const PLATFORMS: Record<PlatformId, PlatformCapabilities> = {
   instagram: {
     id: 'instagram', name: 'Instagram', connect: 'oauth', textLimit: 2200, counting: 'chars',
     media: media({ maxImages: 10, maxVideos: 1, mix: true, required: 'any' }), publish: 'api', inbox: true, insights: true,
-    overrides: [], note: 'Business or Creator accounts only. Media must be reachable on a public URL.',
+    overrides: [{ name: 'coverSeconds', label: 'Reel cover: seconds into the video', type: 'text' }], note: 'Business or Creator accounts only. Media must be reachable on a public URL.',
   },
   threads: {
     id: 'threads', name: 'Threads', connect: 'oauth', textLimit: 500, counting: 'chars',
@@ -129,6 +133,119 @@ export const PLATFORMS: Record<PlatformId, PlatformCapabilities> = {
     media: media({ maxImages: 10, maxVideos: 0 }), publish: 'api', inbox: false, insights: false,
     overrides: [{ name: 'tags', label: 'Tags (comma separated)', type: 'text' }],
   },
+  medium: {
+    id: 'medium', name: 'Medium', connect: 'credentials', textLimit: 60000, counting: 'chars',
+    connectFields: [{ name: 'token', label: 'Integration token', secret: true }],
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false,
+    overrides: [
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      { name: 'publishStatus', label: 'Publish as', type: 'select', options: ['public', 'draft', 'unlisted'] },
+      { name: 'tags', label: 'Tags (comma separated)', type: 'text' },
+    ],
+    note: 'Medium no longer issues new integration tokens. Without one, use an assisted profile instead.',
+  },
+  devto: {
+    id: 'devto', name: 'DEV (dev.to)', connect: 'credentials', textLimit: 60000, counting: 'chars',
+    connectFields: [{ name: 'apiKey', label: 'API key (Settings, Extensions)', secret: true }],
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: true,
+    overrides: [
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      { name: 'publishStatus', label: 'Publish as', type: 'select', options: ['public', 'draft'] },
+      { name: 'tags', label: 'Tags (comma separated, up to 4)', type: 'text' },
+    ],
+  },
+  discord: {
+    id: 'discord', name: 'Discord', connect: 'credentials', textLimit: 2000, counting: 'chars',
+    connectFields: [{ name: 'webhookUrl', label: 'Channel webhook URL', secret: true }],
+    media: media({ maxImages: 10, maxVideos: 10, mix: true, maxImageBytes: 10 * MB, maxVideoBytes: 10 * MB }), publish: 'api', inbox: false, insights: false, overrides: [],
+    note: 'Mentions such as @everyone are sent as plain text.',
+  },
+  slack: {
+    id: 'slack', name: 'Slack', connect: 'credentials', textLimit: 40000, counting: 'chars',
+    connectFields: [{ name: 'webhookUrl', label: 'Incoming webhook URL', secret: true }, { name: 'label', label: 'Name this channel', placeholder: '#announcements' }],
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false, overrides: [],
+    note: 'Text only. Posts cannot be edited or deleted from here.',
+  },
+  wordpress: {
+    id: 'wordpress', name: 'WordPress', connect: 'credentials', textLimit: 60000, counting: 'chars',
+    connectFields: [{ name: 'site', label: 'Site address', placeholder: 'https://yourblog.com' }, { name: 'username', label: 'Username' }, { name: 'appPassword', label: 'Application password', secret: true }],
+    media: media({ maxImages: 10, maxVideos: 0 }), publish: 'api', inbox: false, insights: false,
+    overrides: [
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      { name: 'publishStatus', label: 'Publish as', type: 'select', options: ['publish', 'draft'] },
+    ],
+  },
+  lemmy: {
+    id: 'lemmy', name: 'Lemmy', connect: 'credentials', textLimit: 10000, counting: 'chars',
+    connectFields: [{ name: 'instance', label: 'Instance URL', placeholder: 'https://lemmy.world' }, { name: 'username', label: 'Username' }, { name: 'password', label: 'Password', secret: true }],
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false,
+    overrides: [
+      { name: 'community', label: 'Community', type: 'text', required: true },
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      { name: 'link', label: 'Link', type: 'text' },
+    ],
+  },
+  hashnode: {
+    id: 'hashnode', name: 'Hashnode', connect: 'credentials', note: 'Hashnode’s API needs their paid Pro plan.', textLimit: 60000, counting: 'chars',
+    connectFields: [{ name: 'token', label: 'Personal access token', secret: true }],
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false,
+    overrides: [{ name: 'title', label: 'Title', type: 'text', required: true }, { name: 'tags', label: 'Tags (comma separated, up to 5)', type: 'text' }],
+  },
+  vk: {
+    id: 'vk', name: 'VK', connect: 'credentials', textLimit: 16000, counting: 'chars',
+    media: media({ maxImages: 10, maxVideos: 0 }), publish: 'api', inbox: false, connectFields: [{ name: 'accessToken', label: 'Access token', secret: true }, { name: 'communityId', label: 'Community ID (empty for your own wall)' }], insights: true, overrides: [],
+  },
+  listmonk: {
+    id: 'listmonk', name: 'Listmonk (email)', connect: 'credentials', textLimit: 60000, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, connectFields: [{ name: 'site', label: 'Site address', placeholder: 'https://news.example.com' }, { name: 'username', label: 'API user' }, { name: 'token', label: 'API token', secret: true }, { name: 'listId', label: 'List ID' }], insights: true,
+    overrides: [{ name: 'title', label: 'Subject', type: 'text', required: true }, { name: 'publishStatus', label: 'Then', type: 'select', options: ['draft', 'send'] }],
+    note: 'A campaign stays a draft unless you choose to send it.',
+  },
+  moltbook: {
+    id: 'moltbook', name: 'Moltbook', connect: 'credentials', textLimit: 10000, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, connectFields: [{ name: 'apiKey', label: 'Agent API key', secret: true }], insights: false, overrides: [{ name: 'community', label: 'Submolt', type: 'text', required: true }, { name: 'title', label: 'Title', type: 'text', required: true }],
+  },
+  whop: {
+    id: 'whop', name: 'Whop', connect: 'credentials', textLimit: 40000, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, connectFields: [{ name: 'apiKey', label: 'API key', secret: true }, { name: 'experienceId', label: 'Forum experience ID' }, { name: 'label', label: 'Name this forum' }], insights: false, overrides: [{ name: 'title', label: 'Title', type: 'text' }],
+  },
+  farcaster: {
+    id: 'farcaster', name: 'Farcaster (Warpcast)', connect: 'credentials', textLimit: 320, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, connectFields: [{ name: 'apiKey', label: 'Neynar API key', secret: true }, { name: 'signerUuid', label: 'Signer UUID', secret: true }], insights: false, overrides: [],
+    note: 'Uses Neynar, which holds your signer. It has a free plan and paid plans.',
+  },
+  nostr: {
+    id: 'nostr', name: 'Nostr', connect: 'credentials', textLimit: 10000, counting: 'chars',
+    media: media({ maxImages: 4 }), publish: 'api', inbox: false, connectFields: [{ name: 'privateKey', label: 'Private key (nsec)', secret: true }, { name: 'relays', label: 'Relays', placeholder: 'wss://relay.damus.io, wss://nos.lol' }], insights: false, overrides: [],
+    note: 'Your private key is stored encrypted. Media is added as links.',
+  },
+  kick: {
+    id: 'kick', name: 'Kick', connect: 'oauth', textLimit: 500, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false, overrides: [],
+    note: 'Posts a message in your own channel chat.',
+  },
+  twitch: {
+    id: 'twitch', name: 'Twitch', connect: 'oauth', textLimit: 500, counting: 'chars',
+    media: media({ maxImages: 0, maxVideos: 0 }), publish: 'api', inbox: false, insights: false, overrides: [],
+    note: 'Posts a message in your own channel chat.',
+  },
+  dribbble: {
+    id: 'dribbble', name: 'Dribbble', connect: 'oauth', textLimit: 2000, counting: 'chars',
+    media: media({ maxImages: 1, maxVideos: 0, required: 'image' }), publish: 'api', inbox: false, insights: false, overrides: [{ name: 'title', label: 'Title', type: 'text', required: true }, { name: 'tags', label: 'Tags (comma separated)', type: 'text' }],
+    note: 'One image per shot, fitted to 800 by 600.',
+  },
+  skool: {
+    id: 'skool', name: 'Skool (assisted)', connect: 'credentials', textLimit: 10000, counting: 'chars',
+    connectFields: [{ name: 'label', label: 'Name this profile' }],
+    media: media({ maxImages: 10, mix: true }), publish: 'assisted', inbox: false, insights: false, overrides: [],
+    note: 'Skool has no official API: you confirm the post yourself.',
+  },
+  mewe: {
+    id: 'mewe', name: 'MeWe (assisted)', connect: 'credentials', textLimit: 10000, counting: 'chars',
+    connectFields: [{ name: 'label', label: 'Name this profile' }],
+    media: media({ maxImages: 10, mix: true }), publish: 'assisted', inbox: false, insights: false, overrides: [],
+    note: 'MeWe only gives API access to approved developers: you confirm the post yourself.',
+  },
   assisted: {
     id: 'assisted', name: 'Personal profile (assisted)', connect: 'credentials', textLimit: 10000, counting: 'chars',
     connectFields: [{ name: 'label', label: 'Name this profile', placeholder: 'My personal profile' }],
@@ -160,7 +277,7 @@ export function countText(text: string, counting: PlatformCapabilities['counting
   return text.length;
 }
 
-export interface MediaInfo { id: string; mimeType: string; sizeBytes: number }
+export interface MediaInfo { id: string; mimeType: string; sizeBytes: number; alt?: string }
 export interface TargetPayload { text: string; media: MediaInfo[]; overrides: Record<string, unknown> }
 export interface ValidationResult { ok: boolean; errors: string[]; warnings: string[]; length: number; limit: number }
 

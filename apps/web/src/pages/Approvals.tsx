@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Post } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
-import { Empty, ErrorText, Page } from '../ui.tsx';
+import { Empty, ErrorText, Page, Platform } from '../ui.tsx';
 
 interface Approval { id: string; requestedByType: string; requestedBy: string; createdAt: string; at: string | null; post: Post | null; reply: { body: string } | null }
 
@@ -20,7 +20,7 @@ export function Approvals() {
             {a.post && (
               <>
                 <p className="content">{a.post.text}</p>
-                <div className="row">{a.post.targets.map(t => <span className="chip" key={t.id}>{t.platform}: {t.accountName}</span>)}<Link to={`/compose/${a.post.id}`}>Open</Link></div>
+                <div className="row">{a.post.targets.map(t => <Platform key={t.id} id={t.platform} />)}<Link to={`/compose/${a.post.id}`}>Open</Link></div>
               </>
             )}
             {a.reply && <><p className="hint">Reply to a comment:</p><p className="content">{a.reply.body}</p></>}

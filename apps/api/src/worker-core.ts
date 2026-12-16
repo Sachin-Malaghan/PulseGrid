@@ -7,6 +7,8 @@ import { publishHandler, repeatHandler, sweep } from './modules/publisher.ts';
 import { inboxSyncHandler, replyHandler } from './modules/inbox.ts';
 import { followersHandler, insightsHandler } from './modules/analytics.ts';
 import { dispatchOutbox, webhookHandler } from './modules/events.ts';
+import { checkFeed } from './modules/feeds.ts';
+import { automationHandler, scheduleRuleChecks } from './modules/automations.ts';
 
 export function registerHandlers(ctx: Ctx, adapters: Adapters, storage: Storage) {
   ctx.queue.on('publish', publishHandler(ctx, adapters, storage));
@@ -16,11 +18,13 @@ export function registerHandlers(ctx: Ctx, adapters: Adapters, storage: Storage)
   ctx.queue.on('insights', insightsHandler(ctx, adapters));
   ctx.queue.on('followers', followersHandler(ctx, adapters));
   ctx.queue.on('webhook', webhookHandler(ctx));
+  ctx.queue.on('automation', automationHandler(ctx, adapters));
+  ctx.queue.on('feed', (p: any) => checkFeed(ctx, p.feedId));
 }
 
 async function schedulePolls(ctx: Ctx) {
   const now = ctx.now().getTime();
-  const accounts = await ctx.db.many('select id, workspace_id, platform, inbox_synced_at from social_accounts where status <> $1', ['needs_reauth']);
+  const accounts = await ctx.db.many('select id, workspace_id, platform, inbox_synced_at from social_accounts where status not in ($1, $2)', ['needs_reauth', 'sample']);
   for (const a of accounts) {
     const caps = PLATFORMS[a.platform as PlatformId];
     if (caps.inbox && (!a.inbox_synced_at || now - new Date(a.inbox_synced_at).getTime() > 5 * 60_000)) {
@@ -29,6 +33,13 @@ async function schedulePolls(ctx: Ctx) {
     // One follower snapshot per account per day; the 'done' row from earlier does not block a new pending one.
     const today = await ctx.db.one('select 1 from metrics_daily where social_account_id = $1 and date = $2', [a.id, ctx.now().toISOString().slice(0, 10)]);
     if (caps.insights && !today) await ctx.queue.add('followers', { accountId: a.id }, { workspaceId: a.workspace_id, dedupeKey: `followers:${a.id}`, maxAttempts: 2 });
+  }
+}
+
+export async function scheduleFeeds(ctx: Ctx) {
+  const due = new Date(ctx.now().getTime() - 15 * 60_000);
+  for (const f of await ctx.db.many('select id, workspace_id from feeds where last_checked_at is null or last_checked_at < $1', [due])) {
+    await ctx.queue.add('feed', { feedId: f.id }, { workspaceId: f.workspace_id, dedupeKey: `feed:${f.id}`, maxAttempts: 1 });
   }
 }
 
@@ -67,6 +78,8 @@ export function startWorker(ctx: Ctx) {
   loop('outbox', 1000, () => dispatchOutbox(ctx));
   loop('sweep', 30_000, () => sweep(ctx));
   loop('polls', 60_000, () => schedulePolls(ctx));
+  loop('feeds', 60_000, () => scheduleFeeds(ctx));
+  loop('automations', 5 * 60_000, () => scheduleRuleChecks(ctx));
   loop('housekeeping', 3600_000, () => housekeeping(ctx));
   return () => { stopped = true; };
 }

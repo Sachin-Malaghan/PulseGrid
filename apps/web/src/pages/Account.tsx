@@ -1,8 +1,8 @@
+import type { QuotaStatus } from '@pulsegrid/shared';
 import { useState, type FormEvent } from 'react';
-import { startRegistration } from '@simplewebauthn/browser';
 import type { Me } from '../App.tsx';
 import { api, useAction, useData, when } from '../api.ts';
-import { ErrorText, Page } from '../ui.tsx';
+import { ErrorText, Page, Platform } from '../ui.tsx';
 
 const ROLES = ['admin', 'editor', 'approver', 'viewer'];
 
@@ -63,7 +63,11 @@ export function Billing() {
           <p>Current plan: <strong>{data.plan.name}</strong></p>
           <table>
             <thead><tr><th>Usage this month</th><th>Used</th><th>Plan limit</th></tr></thead>
-            <tbody>{Object.entries(data.plan.limits).map(([k, limit]) => <tr key={k}><td>{k}</td><td>{Math.round(data.usage[k] ?? 0).toLocaleString()}</td><td>{limit.toLocaleString()}</td></tr>)}</tbody>
+            <tbody>{Object.entries(data.plan.limits).map(([k, limit]) => {
+              const label = ({ accounts: 'Connected accounts', postsPerMonth: 'Posts this month', storageBytes: 'Media storage', apiCallsPerMonth: 'API calls this month', members: 'Team members' } as Record<string, string>)[k] ?? k;
+              const show = (n: number) => k === 'storageBytes' ? `${(n / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB` : Math.round(n).toLocaleString();
+              return <tr key={k}><td>{label}</td><td>{show(data.usage[k] ?? 0)}</td><td>{show(limit)}</td></tr>;
+            })}</tbody>
           </table>
           {data.enabled && <div className="row">{data.plans.filter(p => p.priceInr).map(p => (
             <figure key={p.id} className="panel">
@@ -84,6 +88,27 @@ export function Billing() {
   );
 }
 
+/** Today's publishing limits, with reset times in India time. */
+function Quotas() {
+  const { data } = useData<QuotaStatus[]>('/quotas');
+  const ist = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <>
+      <h2>Publishing quotas</h2>
+      {data && !data.length && <p className="hint">None of your connected accounts has a daily limit.</p>}
+      <ul className="list">
+        {data?.map(q => (
+          <li key={q.accountId}>
+            <div className="row"><Platform id={q.platform} /><strong>{q.accountName}</strong><span>{q.used} of {q.limit}{q.scope === 'project' && ' (shared by all accounts)'}</span></div>
+            <meter min={0} max={q.limit} low={q.limit * 0.7} high={q.limit * 0.9} optimum={0} value={q.used} aria-label={`${q.accountName}: ${q.used} of ${q.limit} used`} />
+            <small>Resets {ist(q.resetsAt)} IST</small>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function Settings({ me }: { me: Me }) {
   const sessions = useData<{ id: string; device: string | null; lastSeenAt: string; current: boolean }[]>('/auth/sessions');
   const notifications = useData<{ id: string; payload: { title: string }; at: string; readAt: string | null }[]>('/notifications');
@@ -93,11 +118,6 @@ export function Settings({ me }: { me: Me }) {
   const [message, setMessage] = useState<string>();
   const { error, run } = useAction();
 
-  const addPasskey = () => run(async () => {
-    const optionsJSON = await api('/auth/passkey/register/options', 'POST', {});
-    await api('/auth/passkey/register/verify', 'POST', await startRegistration({ optionsJSON }));
-    setMessage('Passkey added.');
-  });
   const setPassword = () => {
     const password = window.prompt('New password (10+ characters)');
     if (password) void run(async () => { await api('/auth/password', 'POST', { password }); setMessage('Password set. Other sessions were signed out.'); });
@@ -118,9 +138,9 @@ export function Settings({ me }: { me: Me }) {
     <Page title="Settings">
       <ErrorText error={error} />
       {message && <p className="ok" role="status">{message}</p>}
+      <Quotas />
       <h2>Security</h2>
       <div className="row">
-        <button onClick={addPasskey}>Add a passkey (recommended)</button>
         {!me.user.totpEnabled && <button className="secondary" onClick={() => run(async () => setTotp(await api('/auth/totp/begin', 'POST', {})))}>Turn on two-factor</button>}
         <button className="secondary" onClick={setPassword}>Set a password</button>
       </div>
@@ -148,7 +168,7 @@ export function Settings({ me }: { me: Me }) {
       <form className="panel" onSubmit={saveTemplate}>
         <div className="row">
           <label>Name<input name="name" required /></label>
-          <label>Kind<select name="kind"><option value="post">Post template</option><option value="reply">Saved reply</option><option value="brand_voice">Brand voice</option></select></label>
+          <label>Kind<select name="kind"><option value="post">Post template</option><option value="reply">Saved reply</option><option value="brand_voice">Brand voice</option><option value="signature">Signature</option></select></label>
         </div>
         <label>Text<textarea name="body" rows={3} required /></label>
         <button>Save</button>
