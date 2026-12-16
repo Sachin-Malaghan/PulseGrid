@@ -378,3 +378,21 @@ meter { width: 100%; height: .9rem; }
 .share { margin: 3rem auto; padding: 0 1rem; }
 .page > .panel textarea, .page > .panel input[name=message] { width: 100%; }
 .page > .panel input[name=message] { flex: 1 1 16rem; width: auto; }
+
+/* Floating tiles. `translate` leaves `transform` free for the hover and scrolling effects. */
+@keyframes bob { from { translate: 0 0; } to { translate: 0 var(--bob, -10px); } }
+.three article, .uses article, .ways article, .tools article, .plans article, .marquee li, .shot-days > div, .shot-row, .tile, .stat, .post-card, .grid figure, .showcase .sample {
+  animation: bob var(--bob-time, 4s) ease-in-out infinite alternate;
+}
+/* Neighbours start at different points so they never move as one block. */
+:is(.three, .uses, .ways, .plans, .shot-days, .stats, .posts, .grid, .marquee ul, .shot) > :nth-child(3n+2) { animation-delay: -1.4s; --bob-time: 4.7s; }
+:is(.three, .uses, .ways, .plans, .shot-days, .stats, .posts, .grid, .marquee ul, .shot) > :nth-child(3n) { animation-delay: -2.8s; --bob-time: 5.3s; }
+.tools article { --bob: -7px; --bob-time: 6s; }
+.tools article:nth-child(even) { animation-delay: -3s; }
+.shot-days > div, .shot-row { --bob: -5px; }
+.marquee ul { padding: 12px 0 4px; }
+.ways article, .tools article, .plans article, .uses article, .marquee li { transition: scale .25s, box-shadow .25s, border-color .25s; }
+.ways article:hover, .tools article:hover, .plans article:hover, .uses article:hover, .marquee li:hover { scale: 1.03; box-shadow: 0 18px 50px #612bd366; border-color: var(--accent); animation-play-state: paused; }
+.tools article:hover { scale: 1.01; }
+.marquee:hover ul { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .marquee li, .tile, .stat { translate: none; } }
