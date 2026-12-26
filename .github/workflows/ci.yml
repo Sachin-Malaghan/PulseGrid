@@ -30,4 +30,28 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t pulsegrid:${{ github.sha }} .
+      # The whole server, started the way the runbook says, with throwaway secrets and no real accounts.
+      - name: Settings
+        run: |
+          cp .env.example .env
+          put() { sed -i "s|^#* *$1=.*|$1=$2|" .env; }
+          put DOMAIN localhost
+          put BASE_URL https://localhost
+          put POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+          put MASTER_KEY "$(openssl rand -base64 32)"
+          put COOKIE_SECRET "$(openssl rand -base64 32)"
+          put GOOGLE_CLIENT_ID test
+          put GOOGLE_CLIENT_SECRET test
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Answers over HTTPS, offers Google sign-in, saves backups
+        run: |
+          curl -fsSk --retry 10 --retry-all-errors https://localhost/healthz
+          curl -fsSk https://localhost/login | grep -q '<div id="root"'
+          curl -sSk -o /dev/null -w '%{redirect_url}' https://localhost/auth/social/google/start | grep 'accounts.google.com.*auth%2Fsocial%2Fgoogle%2Fcallback'
+          timeout 60 sh -c 'until docker compose logs worker | grep "worker started"; do sleep 2; done'
+          docker compose exec -T postgres psql -U pulsegrid -c 'select pg_switch_wal()'
+          sleep 5
+          docker compose exec -T postgres sh -c 'ls /wal | grep .'
+          bash deploy/backup.sh
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 80

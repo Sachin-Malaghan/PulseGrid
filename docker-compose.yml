@@ -14,19 +14,17 @@ services:
       POSTGRES_USER: pulsegrid
       POSTGRES_DB: pulsegrid
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # The backup volume starts out owned by root, and Postgres must be able to write to it. Done here rather than in a
+    # container of its own: "up --wait" reports a container that has finished as a failure.
+    entrypoint: ["bash", "-c", "chown postgres:postgres /wal && exec docker-entrypoint.sh \"$$@\"", "--"]
     command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_timeout=900", "-c", "archive_command=test ! -f /wal/%f && cp %p /wal/%f"]
     volumes: [pg:/var/lib/postgresql/data, wal:/wal]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pulsegrid"]
+      # Over the network: while the database is being created it answers on its local socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pulsegrid"]
       interval: 5s
       retries: 20
     restart: unless-stopped
-
-  wal-permissions:
-    image: postgres:16
-    command: ["chown", "postgres:postgres", "/wal"]
-    user: root
-    volumes: [wal:/wal]
 
   api:
     <<: *app
@@ -36,7 +34,6 @@ services:
       DATABASE_URL: postgres://pulsegrid:${POSTGRES_PASSWORD}@postgres:5432/pulsegrid
     depends_on:
       postgres: { condition: service_healthy }
-      wal-permissions: { condition: service_completed_successfully }
 
   # Starts after the API is healthy, so only one process creates the database tables.
   worker:
