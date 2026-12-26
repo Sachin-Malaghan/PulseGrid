@@ -36,7 +36,8 @@ jobs:
           cp .env.example .env
           put() { sed -i "s|^#* *$1=.*|$1=$2|" .env; }
           put DOMAIN localhost
-          put BASE_URL https://localhost
+          put BASE_URL https://localhost:8443
+          printf "HTTP_PORT=8080\nHTTPS_PORT=8443\n" >> .env # 443 is taken on this machine
           put POSTGRES_PASSWORD "$(openssl rand -hex 24)"
           put MASTER_KEY "$(openssl rand -base64 32)"
           put COOKIE_SECRET "$(openssl rand -base64 32)"
@@ -45,9 +46,9 @@ jobs:
       - run: docker compose up -d --build --wait --wait-timeout 180
       - name: Answers over HTTPS, offers Google sign-in, saves backups
         run: |
-          curl -fsSk --retry 10 --retry-all-errors https://localhost/healthz
-          curl -fsSk https://localhost/login | grep -q '<div id="root"'
-          curl -sSk -o /dev/null -w '%{redirect_url}' https://localhost/auth/social/google/start | grep 'accounts.google.com.*auth%2Fsocial%2Fgoogle%2Fcallback'
+          curl -fsSk --retry 10 --retry-all-errors https://localhost:8443/healthz
+          curl -fsSk https://localhost:8443/login | grep -q '<div id="root"'
+          curl -sSk -o /dev/null -w '%{redirect_url}' https://localhost:8443/auth/social/google/start | grep 'accounts.google.com.*auth%2Fsocial%2Fgoogle%2Fcallback'
           timeout 60 sh -c 'until docker compose logs worker | grep "worker started"; do sleep 2; done'
           docker compose exec -T postgres psql -U pulsegrid -c 'select pg_switch_wal()'
           sleep 5
