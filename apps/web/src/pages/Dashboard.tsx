@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Account, MediaAsset, Post } from '@pulsegrid/shared';
-import { useData, when } from '../api.ts';
-import { Avatar, Badge, Columns, Empty, ErrorText, Icon, Page, Platform } from '../ui.tsx';
+import { dayLabel, plural, useData, when } from '../api.ts';
+import { Avatar, Badge, Columns, Empty, ErrorText, Icon, Loading, Page, Platform } from '../ui.tsx';
 
 interface Analytics { byDay: { key: string; engagement: number | null }[]; byPlatform: { key: string; engagement: number | null; impressions: number | null }[] }
 interface Thread { id: string; platform: string; lastAuthor: string; lastBody: string }
@@ -37,7 +37,7 @@ export function Dashboard() {
       <section className="hero">
         <div>
           <h2>{hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}</h2>
-          <p>{upcoming[0] ? `Next post goes out ${when(upcoming[0].scheduledAt)}.` : 'Nothing is scheduled yet.'}</p>
+          <p>{!posts.data ? 'Loading your posts…' : upcoming[0] ? `Next post goes out ${when(upcoming[0].scheduledAt)}.` : 'Nothing is scheduled yet.'}</p>
           <div className="row">{accounts.data?.map(a => <Avatar key={a.id} id={a.platform} size={30} />)}</div>
         </div>
         <div className="row">
@@ -57,25 +57,26 @@ export function Dashboard() {
 
       {broken.map(a => <p className="notice" key={a.id}>{a.displayName} <Badge status={a.status} /> <Link to="/connections">Reconnect</Link></p>)}
       {todo.map(p => <p className="notice" key={p.id}>Waiting for you to post: <Link to={`/compose/${p.id}`}>{p.text.slice(0, 60)}</Link></p>)}
-      {!!failed.length && <p className="notice">{failed.length} post(s) did not go out. <Link to={`/compose/${failed[0]!.id}`}>Look at the first</Link></p>}
+      {!!failed.length && <p className="notice">{plural(failed.length, 'post')} did not go out. <Link to={`/compose/${failed[0]!.id}`}>{failed.length === 1 ? 'See why' : 'Open the latest'}</Link></p>}
 
       <div className="panels">
         <section className="card">
           <h2>Engagement, last 30 days</h2>
-          <Columns unit="interactions" rows={(stats.data?.byDay ?? []).filter(d => d.engagement !== null).map(d => ({ label: d.key, value: d.engagement! }))} />
+          <Columns unit="interactions" rows={(stats.data?.byDay ?? []).filter(d => d.engagement !== null).map(d => ({ label: dayLabel(d.key), value: d.engagement! }))} />
         </section>
         <section className="card">
           <h2>New comments</h2>
           {inbox.data && !inbox.data.items.length && <Empty>No open conversations.</Empty>}
           <ul className="feed">
             {inbox.data?.items.slice(0, 4).map(t => (
-              <li key={t.id}><Link to="/inbox"><Avatar id={t.platform} /><span><b>{t.lastAuthor}</b>{t.lastBody}</span></Link></li>
+              <li key={t.id}><Link to={`/inbox?open=${t.id}`}><Avatar id={t.platform} /><span><b>{t.lastAuthor}</b>{t.lastBody}</span></Link></li>
             ))}
           </ul>
         </section>
       </div>
 
       <h2>Coming up</h2>
+      {posts.loading && <Loading />}
       {posts.data && !upcoming.length && <Empty>Nothing scheduled. <Link to="/compose">Write a post</Link>.</Empty>}
       <div className="posts">
         {upcoming.slice(0, 6).map(p => (

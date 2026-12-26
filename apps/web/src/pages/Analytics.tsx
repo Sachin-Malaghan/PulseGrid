@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useData, when } from '../api.ts';
-import { Empty, ErrorText, Page, Platform } from '../ui.tsx';
+import { dayLabel, plural, useData, when } from '../api.ts';
+import { Empty, ErrorText, Loading, Page, Platform, platformName } from '../ui.tsx';
 
 interface Group { key: string; posts: number; engagement: number | null; impressions: number | null; likes: number | null; comments: number | null; shares: number | null }
 interface Totals { posts: number; engagement: number | null; impressions: number | null; views: number | null; engagementRate: number | null }
@@ -36,6 +36,14 @@ function Bars({ title, rows }: { title: string; rows: { label: string; value: nu
   );
 }
 
+/** The server counts in UTC weekdays and hours; people plan in their own time. */
+function local(weekday: number, hourUtc: number) {
+  const d = new Date();
+  d.setUTCHours(hourUtc, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + ((weekday - d.getUTCDay() + 7) % 7));
+  return { day: d.getDay(), hour: d.getHours(), time: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) };
+}
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const pct = (n: number | null) => (n === null ? 'n/a' : `${(n * 100).toFixed(1)}%`);
 
 function Tile({ label, value, before, format = (n: number) => n.toLocaleString() }: { label: string; value: number | null; before: number | null; format?: (n: number) => string }) {
@@ -53,20 +61,23 @@ function Tile({ label, value, before, format = (n: number) => n.toLocaleString()
 function Heatmap({ cells }: { cells: Report['heatmap'] }) {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const max = Math.max(1, ...cells.map(c => c.avgEngagement));
+  const placed = cells.map(c => ({ ...c, ...local(c.weekday, c.hourUtc) }));
+  const label = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
   return (
     <figure className="chart">
-      <figcaption>When posts do best (UTC)</figcaption>
+      <figcaption>When posts do best (your time)</figcaption>
       <div className="heat">
         {days.map((day, d) => (
           <div key={day} className="heat-row">
             <span>{day}</span>
             {Array.from({ length: 24 }, (_, h) => {
-              const c = cells.find(x => x.weekday === d && x.hourUtc === h);
-              const text = `${day} ${String(h).padStart(2, '0')}:00, ${c ? `${c.avgEngagement.toFixed(1)} average engagement from ${c.posts}` : 'no posts'}`;
-              return <i key={h} title={text} aria-label={text} style={c ? { background: `color-mix(in srgb, #4f46e5 ${20 + (80 * c.avgEngagement) / max}%, transparent)` } : undefined} />;
+              const c = placed.find(x => x.day === d && x.hour === h);
+              const text = `${day} ${c?.time ?? label(h)}, ${c ? `${c.avgEngagement.toFixed(1)} average engagement from ${plural(c.posts, 'post')}` : 'no posts'}`;
+              return <i key={h} title={text} aria-label={text} style={c ? { background: `color-mix(in srgb, var(--series) ${20 + (80 * c.avgEngagement) / max}%, transparent)` } : undefined} />;
             })}
           </div>
         ))}
+        <div className="heat-row heat-hours" aria-hidden="true"><span />{[0, 6, 12, 18].map(h => <span key={h}>{label(h)}</span>)}</div>
       </div>
     </figure>
   );
@@ -75,8 +86,7 @@ function Heatmap({ cells }: { cells: Report['heatmap'] }) {
 export function Analytics() {
   const [days, setDays] = useState(30);
   const { data, error } = useData<Report>(`/analytics?days=${days}`);
-  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const measured = (rows: Group[]) => rows.filter(r => r.engagement !== null).map(r => ({ label: r.key, value: r.engagement! }));
+  const measured = (rows: Group[], name: (key: string) => string) => rows.filter(r => r.engagement !== null).map(r => ({ label: name(r.key), value: r.engagement! }));
   return (
     <Page title="Analytics" actions={
       <>
@@ -85,7 +95,8 @@ export function Analytics() {
       </>
     }>
       <ErrorText error={error} />
-      {data && !data.byPlatform.length && <Empty>No published posts in this period.</Empty>}
+      {!data && !error && <Loading />}
+      {data && !data.byPlatform.length && <Empty>No published posts in this period. Pick a longer one, or <Link to="/compose">write a post</Link>.</Empty>}
       {data && !!data.byPlatform.length && (
         <>
           <p className="hint">{data.freshness ? `Metrics as of ${when(data.freshness)}.` : 'Metrics are collected 1 hour, 1 day, 7 days and 30 days after publishing.'} Engagement is likes + comments + shares.</p>
@@ -96,12 +107,14 @@ export function Analytics() {
             <Tile label="Views" value={data.summary.views} before={data.previous.views} />
             <Tile label="Engagement rate" value={data.summary.engagementRate} before={data.previous.engagementRate} format={n => pct(n)} />
           </div>
-          <Bars title="Engagement by platform" rows={measured(data.byPlatform)} />
-          <Bars title="Engagement by publish date" rows={measured(data.byDay)} />
-          <table>
+          <div className="charts">
+          <Bars title="Engagement by platform" rows={measured(data.byPlatform, platformName)} />
+          <Bars title="Engagement by publish date" rows={measured(data.byDay, dayLabel)} />
+          </div>
+          <div className="table-wrap"><table>
             <thead><tr><th>Platform</th><th>Posts</th><th>Impressions</th><th>Likes</th><th>Comments</th><th>Shares</th></tr></thead>
             <tbody>{data.byPlatform.map(g => <tr key={g.key}><td><Platform id={g.key} /></td><td>{g.posts}</td><td>{num(g.impressions)}</td><td>{num(g.likes)}</td><td>{num(g.comments)}</td><td>{num(g.shares)}</td></tr>)}</tbody>
-          </table>
+          </table></div>
           <h2>Accounts</h2>
           <div className="table-wrap"><table>
             <thead><tr><th>Account</th><th>Posts</th><th>Engagement</th><th>Followers</th><th>Change</th></tr></thead>
@@ -110,7 +123,7 @@ export function Analytics() {
           <h2>Text, images and video</h2>
           <div className="table-wrap"><table>
             <thead><tr><th>Type</th><th>Posts</th><th>Engagement per post</th><th>Views</th></tr></thead>
-            <tbody>{data.byContent.map(c => <tr key={c.key}><td>{c.key}</td><td>{c.posts}</td><td>{c.engagement === null ? num(null) : (c.engagement / c.posts).toFixed(1)}</td><td>{num(c.views)}</td></tr>)}</tbody>
+            <tbody>{data.byContent.map(c => <tr key={c.key}><td>{c.key[0]!.toUpperCase() + c.key.slice(1)}</td><td>{c.posts}</td><td>{c.engagement === null ? num(null) : (c.engagement / c.posts).toFixed(1)}</td><td>{num(c.views)}</td></tr>)}</tbody>
           </table></div>
           {!!data.heatmap.length && <Heatmap cells={data.heatmap} />}
           <h2>Every post</h2>
@@ -118,7 +131,7 @@ export function Analytics() {
             <thead><tr><th>Post</th><th>Account</th><th>Impressions</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Clicks</th><th>Rate</th></tr></thead>
             <tbody>{data.posts.slice(0, 100).map(p => (
               <tr key={p.targetId}>
-                <td><Link to={`/compose/${p.postId}`}>{p.text.slice(0, 40) || '(media)'}</Link></td><td>{p.accountName}</td>
+                <td><Link to={`/compose/${p.postId}`}>{p.text.length > 40 ? `${p.text.slice(0, 40).trimEnd()}…` : p.text || '(media)'}</Link></td><td>{p.accountName}</td>
                 <td>{num(p.metrics.impressions)}</td><td>{num(p.metrics.views)}</td><td>{num(p.metrics.likes)}</td><td>{num(p.metrics.comments)}</td><td>{num(p.metrics.shares)}</td><td>{num(p.metrics.clicks)}</td><td>{pct(p.engagementRate)}</td>
               </tr>
             ))}</tbody>
@@ -126,7 +139,7 @@ export function Analytics() {
           {!!data.bestTimes.length && (
             <>
               <h2>Best times so far</h2>
-              <ul>{data.bestTimes.map(s => <li key={`${s.weekday}-${s.hourUtc}`}>{day[s.weekday]} {String(s.hourUtc).padStart(2, '0')}:00 UTC: {s.avgEngagement.toFixed(1)} average engagement ({s.posts} {s.posts === 1 ? 'post' : 'posts'})</li>)}</ul>
+              <ul>{data.bestTimes.map(s => <li key={`${s.weekday}-${s.hourUtc}`}>{DAYS[local(s.weekday, s.hourUtc).day]} {local(s.weekday, s.hourUtc).time}: {s.avgEngagement.toFixed(1)} average engagement ({plural(s.posts, 'post')})</li>)}</ul>
             </>
           )}
           {!!data.topPosts.length && <h2>Top posts</h2>}

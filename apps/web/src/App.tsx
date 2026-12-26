@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, onStepUp, useAction, useData } from './api.ts';
 import { ErrorText, Icon } from './ui.tsx';
+import { Feedback } from './feedback.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { Grow } from './pages/Grow.tsx';
 import { Share } from './pages/Share.tsx';
@@ -66,21 +67,42 @@ function Shell({ me }: { me: Me }) {
     setTheme(next);
   };
   const { pathname } = useLocation();
-  useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => {
-    const events = new EventSource(`/api/v1/events?workspaceId=${me.workspaceId}`);
-    events.onmessage = () => window.dispatchEvent(new Event('pulsegrid:event'));
-    return () => events.close();
+    if (!menu) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menu]);
+  useEffect(() => {
+    // A browser allows about six connections per site, so a tab nobody is looking at gives its own back.
+    let events: EventSource | undefined;
+    const refresh = () => window.dispatchEvent(new Event('pulsegrid:event'));
+    const close = () => { events?.close(); events = undefined; };
+    const open = () => { if (!events) { events = new EventSource(`/api/v1/events?workspaceId=${me.workspaceId}`); events.onmessage = refresh; } };
+    const seen = () => { if (document.hidden) close(); else if (!events) { open(); refresh(); } };
+    if (!document.hidden) open();
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('pagehide', close);
+    window.addEventListener('pageshow', seen);
+    return () => {
+      close();
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('pagehide', close);
+      window.removeEventListener('pageshow', seen);
+    };
   }, [me.workspaceId]);
   const signOut = async () => {
     await api('/auth/logout', 'POST', {});
     localStorage.removeItem('workspace');
+    sessionStorage.clear(); // unsaved post text must not reach the next person
     window.location.assign('/login');
   };
   return (
     <div className="shell">
+      <a className="skip" href="#content">Skip to content</a>
       <header>
-        <button className="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>Menu</button>
+        <button className="menu secondary" aria-controls="nav" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? 'Close' : 'Menu'}</button>
         <strong><img src="/icon.svg" alt="" /><span>PulseGrid</span></strong>
         <select aria-label="Workspace" value={me.workspaceId} onChange={e => { localStorage.setItem('workspace', e.target.value); window.location.assign('/'); }}>
           {me.workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -88,8 +110,8 @@ function Shell({ me }: { me: Me }) {
         <button className="icon-button" onClick={flip} aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'} title="Light or dark"><Icon name="theme" /></button>
         <button className="link signout" onClick={signOut}>Sign out</button>
       </header>
-      <nav className={`rail ${menu ? 'open' : ''}`}><img src="/icon.svg" alt="PulseGrid" />{NAV.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}><Icon name={to.slice(1) || 'calendar'} /><span>{label}</span></NavLink>)}</nav>
-      <main>
+      <nav id="nav" aria-label="Main" className={`rail ${menu ? 'open' : ''}`}><img src="/icon.svg" alt="PulseGrid" />{NAV.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}><Icon name={to.slice(1) || 'calendar'} /><span>{label}</span></NavLink>)}<button className="secondary rail-out" onClick={signOut}>Sign out</button></nav>
+      <main id="content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Calendar />} />
           <Route path="/dashboard" element={<Dashboard />} />
@@ -110,14 +132,17 @@ function Shell({ me }: { me: Me }) {
         </Routes>
       </main>
       <StepUp me={me} />
+      <Feedback />
     </div>
   );
 }
 
 function SignedIn() {
   const location = useLocation();
-  const { data: me, error } = useData<Me>('/me');
+  const { data: me, error, status, reload } = useData<Me>('/me');
   if (me) return <Shell me={me} />;
+  // An outage is not a sign-out.
+  if (error && (status === 0 || status! >= 500)) return <div className="auth alone"><h1>We could not load PulseGrid</h1><ErrorText error={error} /><button onClick={reload}>Try again</button></div>;
   if (error) {
     // A stale workspace choice must not lock the user out.
     if (localStorage.getItem('workspace')) {
@@ -129,7 +154,7 @@ function SignedIn() {
     if (location.pathname === '/') return <Landing />;
     return <Navigate to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`} />;
   }
-  return <p className="loading">Loading…</p>;
+  return <div className="splash" role="status" aria-label="Loading"><img src="/icon.svg" alt="" /></div>;
 }
 
 export function App() {

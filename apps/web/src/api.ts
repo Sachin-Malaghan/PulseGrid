@@ -26,7 +26,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
       ...(workspace ? { 'x-workspace-id': workspace } : {}),
     },
     body: body === undefined ? undefined : isForm || raw ? (body as BodyInit) : JSON.stringify(body),
-  });
+  }).catch(() => { throw new ApiError(0, 'offline', 'PulseGrid cannot be reached. Check your connection and try again.'); });
   const text = await res.text();
   const data = text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text;
   if (!res.ok) {
@@ -39,12 +39,13 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
 export function useData<T>(path: string | null) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
+  const [status, setStatus] = useState<number>();
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion(v => v + 1), []);
   useEffect(() => {
     if (!path) return;
     let live = true;
-    api<T>(path).then(d => { if (live) { setData(d); setError(undefined); } }, e => { if (live) setError(e.message); });
+    api<T>(path).then(d => { if (live) { setData(d); setError(undefined); } }, e => { if (live) { setError(e.message); setStatus(e.status); } });
     return () => { live = false; };
   }, [path, version]);
   // Server events (publish results, new comments) refresh whatever is on screen.
@@ -52,7 +53,7 @@ export function useData<T>(path: string | null) {
     window.addEventListener('pulsegrid:event', reload);
     return () => window.removeEventListener('pulsegrid:event', reload);
   }, [reload]);
-  return { data, error, reload };
+  return { data, error, status, loading: !!path && data === undefined && !error, reload };
 }
 
 /** Run an action and surface its failure instead of losing it. */
@@ -69,4 +70,7 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** A calendar day such as 2026-12-16, written for people. */
+export const dayLabel = (key: string) => (/^\d{4}-\d\d-\d\d$/.test(key) ? new Date(`${key}T00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' }) : key);
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');

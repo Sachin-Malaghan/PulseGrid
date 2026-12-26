@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, useAction } from '../api.ts';
-import { Avatar, ErrorText } from '../ui.tsx';
+import { Avatar, ErrorText, useTitle } from '../ui.tsx';
 
 // What the product does, shown as example activity rather than as testimonials.
 const CARDS = [
@@ -26,6 +26,7 @@ const GoogleMark = () => (
 );
 
 export function Login() {
+  useTitle('Sign in');
   const [params] = useSearchParams();
   const returnTo = safe(params.get('returnTo'));
   const [step, setStep] = useState<'start' | 'code' | '2fa'>(params.get('step') === '2fa' ? '2fa' : 'start');
@@ -36,7 +37,7 @@ export function Login() {
   const [notice, setNotice] = useState('');
   const [google, setGoogle] = useState(false);
   const { busy, error, run } = useAction();
-  useEffect(() => { void api<{ social: { id: string }[] }>('/auth/methods').then(m => setGoogle(m.social.some(p => p.id === 'google'))); }, []);
+  useEffect(() => { api<{ social: { id: string }[] }>('/auth/methods').then(m => setGoogle(m.social.some(p => p.id === 'google')), () => {}); }, []);
   const switchTo = (next: typeof mode) => { setMode(next); setCode(''); setNotice(''); };
 
   // A full navigation, so server-rendered consent pages work too.
@@ -65,7 +66,7 @@ export function Login() {
       <div className="auth-side" role="main">
         <div className="auth">
           <a className="brand" href="/"><img src="/icon.svg" alt="" />PulseGrid</a>
-          <h1>{mode === 'signup' ? 'Sign Up' : mode === 'forgot' ? 'Forgot password' : 'Sign In'}</h1>
+          <h1>{step === '2fa' ? 'One more step' : step === 'code' ? 'Check your email' : mode === 'signup' ? 'Sign Up' : mode === 'forgot' ? 'Forgot password' : 'Sign In'}</h1>
           {step === 'start' && mode !== 'forgot' && (
             <>
               <span className="with">Continue With</span>
@@ -80,13 +81,14 @@ export function Login() {
                 {mode === 'forgot' && <p>We will email you a code to sign in. Then set a new password in Settings.</p>}
                 <label>Email<input required autoFocus type="email" placeholder="Email Address" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></label>
                 {mode === 'password' && <label>Password<input type="password" required placeholder="Password" value={code} onChange={e => setCode(e.target.value)} autoComplete="current-password" /></label>}
-                <button disabled={busy}>{mode === 'password' ? 'Sign in' : 'Send me a code'}</button>
+                <button disabled={busy}>{busy ? 'One moment…' : mode === 'password' ? 'Sign in' : 'Send me a code'}</button>
               </>
             ) : (
               <>
                 <p>{step === '2fa' ? 'Enter your authenticator or recovery code.' : `We sent a code to ${email}.`}</p>
                 <label>Code<input required autoFocus value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" /></label>
                 <button disabled={busy}>Verify</button>
+                <p className="switch"><button type="button" className="link" onClick={() => { setStep('start'); setCode(''); }}>Start again</button></p>
               </>
             )}
           </form>
@@ -123,7 +125,7 @@ export function Verify() {
   const [params] = useSearchParams();
   const { busy, error, run } = useAction();
   return (
-    <div className="auth">
+    <div className="auth alone">
       <h1>Finish signing in</h1>
       <button disabled={busy} onClick={() => run(async () => {
         const r = await api('/auth/email/verify', 'POST', { token: params.get('token') });
@@ -152,5 +154,5 @@ export function Invite() {
       }
     });
   }, []);
-  return <div className="auth"><h1>Joining workspace…</h1><ErrorText error={error} /></div>;
+  return <div className="auth alone"><h1>Joining workspace…</h1><ErrorText error={error} /></div>;
 }

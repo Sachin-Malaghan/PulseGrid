@@ -1,15 +1,20 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { PLATFORMS, type PlatformId } from '@pulsegrid/shared';
 
 export const ErrorText = ({ error }: { error?: string }) => (error ? <p className="error" role="alert">{error}</p> : null);
 export const Badge = ({ status }: { status: string }) => <span className={`badge ${status}`}>{status.replaceAll('_', ' ')}</span>;
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
-export const Page = ({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) => (
-  <div className="page">
-    <div className="title"><h1>{title}</h1><div className="row">{actions}</div></div>
-    {children}
-  </div>
-);
+export const Loading = ({ rows = 3 }: { rows?: number }) => <div className="skeleton" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>;
+export const useTitle = (title: string) => useEffect(() => { document.title = `${title} · PulseGrid`; }, [title]);
+export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  useTitle(title);
+  return (
+    <div className="page">
+      <div className="title"><h1>{title}</h1><div className="row">{actions}</div></div>
+      {children}
+    </div>
+  );
+}
 
 // Recognisable colour and initials per platform (not their logos).
 const LOOK: Record<string, [string, string]> = {

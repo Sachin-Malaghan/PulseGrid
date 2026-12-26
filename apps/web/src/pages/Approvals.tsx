@@ -1,17 +1,19 @@
 import { Link } from 'react-router-dom';
 import type { Post } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
-import { Empty, ErrorText, Page, Platform } from '../ui.tsx';
+import { Empty, ErrorText, Loading, Page, Platform } from '../ui.tsx';
+import { toast } from '../feedback.tsx';
 
 interface Approval { id: string; requestedByType: string; requestedBy: string; createdAt: string; at: string | null; post: Post | null; reply: { body: string } | null }
 
 export function Approvals() {
   const list = useData<Approval[]>('/approvals');
   const { busy, error, run } = useAction();
-  const decide = (id: string, approve: boolean) => run(async () => { await api(`/approvals/${id}`, 'POST', { approve }); list.reload(); });
+  const decide = (id: string, approve: boolean) => run(async () => { await api(`/approvals/${id}`, 'POST', { approve }); toast(approve ? 'Approved.' : 'Rejected.'); list.reload(); });
   return (
     <Page title="Approvals">
       <ErrorText error={error ?? list.error} />
+      {list.loading && <Loading />}
       {list.data && !list.data.length && <Empty>Nothing is waiting for you.</Empty>}
       <ul className="list">
         {list.data?.map(a => (

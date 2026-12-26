@@ -2,8 +2,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { Account } from '@pulsegrid/shared';
-import { api, useAction, useData } from '../api.ts';
+import { api, plural, useAction, useData } from '../api.ts';
 import { ErrorText, Page } from '../ui.tsx';
+import { copy, sure, toast } from '../feedback.tsx';
 
 type Photo = { id: string; thumbUrl: string | null; url: string; handle: string; note: string };
 type Location = { id: string; name: string; channels: number; scheduled: number; waiting: number; published: number; failed: number };
@@ -35,15 +36,20 @@ function Planner() {
     setDone('');
     const rows = lines.map((text, i) => ({ text, scheduledAt: dates[i]!.toISOString() }));
     let failed: string[] = [];
+    let left: string[] = [];
     if (schedule) {
       const { results } = await api<{ results: { error?: string; index: number }[] }>('/posts/bulk', 'POST', { rows: rows.map(r => ({ ...r, accountIds: picked })) });
+      left = results.filter(r => r.error).map(r => lines[r.index]!);
       failed = results.filter(r => r.error).map(r => `Line ${r.index + 1}: ${r.error}`);
     } else {
-      for (const r of rows) await api('/posts', 'POST', { ...r, targets: picked.map(accountId => ({ accountId })) });
+      for (const [i, r] of rows.entries()) {
+        await api('/posts', 'POST', { ...r, targets: picked.map(accountId => ({ accountId })) });
+        setIdeas(lines.slice(i + 1).join('\n')); // a retry must not save these again
+      }
     }
     setDone(`${rows.length - failed.length} ${schedule ? 'scheduled' : 'saved as drafts'}.`);
+    setIdeas(left.join('\n'));
     if (failed.length) throw new Error(failed.join(' '));
-    setIdeas('');
   });
   const ready = !busy && lines.length > 0 && picked.length > 0 && days.length > 0;
   return (
@@ -56,10 +62,11 @@ function Planner() {
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <label key={d} className="check"><input type="checkbox" checked={days.includes(i)} onChange={() => setDays(v => toggle(v, i))} />{d}</label>)}
         <label className="check">at<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       </div>
-      {dates.length > 0 && <p className="hint">{lines.length} posts, from {dates[0]!.toLocaleDateString()} to {dates.at(-1)!.toLocaleDateString()}.</p>}
+      {dates.length > 0 && <p className="hint">{plural(lines.length, 'post')}, from {dates[0]!.toLocaleDateString()} to {dates.at(-1)!.toLocaleDateString()}.</p>}
       <div className="row">
         <button disabled={!ready} onClick={() => save(false)}>Save as drafts</button>
         <button className="secondary" disabled={!ready} onClick={() => save(true)}>Schedule all</button>
+        {!busy && !ready && <small>{!lines.length ? 'Write at least one idea.' : !picked.length ? 'Pick at least one account.' : 'Pick at least one day.'}</small>}
         {done && <span className="ok" role="status">{done} <Link to="/">See the calendar</Link></span>}
       </div>
       <ErrorText error={error} />
@@ -73,20 +80,23 @@ function CustomerPhotos() {
   const { error, run } = useAction();
   const create = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const message = String(new FormData(e.currentTarget).get('message'));
-    void run(async () => { await api('/share-link', 'PUT', { message }); link.reload(); });
+    save(e.currentTarget);
+  };
+  const save = (form: HTMLFormElement) => {
+    const message = String(new FormData(form).get('message'));
+    void run(async () => { await api('/share-link', 'PUT', { message }); link.reload(); toast('Your page is ready.'); });
   };
   const url = link.data?.url;
   return (
     <section className="panel">
       <h2>Photos from your customers</h2>
       <p className="hint">Share this page on a table card, receipt or message. Photos arrive here; nothing is posted until you post it.</p>
-      {url && <p><code>{url}</code> <button className="link" onClick={() => void navigator.clipboard.writeText(url)}>Copy</button> · <a href={url} target="_blank" rel="noreferrer">Open</a></p>}
+      {url && <p><code>{url}</code> <button className="link" onClick={() => void copy(url)}>Copy</button> · <a href={url} target="_blank" rel="noreferrer">Open</a></p>}
       {link.data && (
-        <form className="row" onSubmit={create} key={link.data.message}>
+        <form className="row" onSubmit={url ? async e => { e.preventDefault(); const form = e.currentTarget; if (await sure('Replace the link?', 'Replace', 'Cards and messages with the old link stop working.')) save(form); } : create} key={link.data.message}>
           <input name="message" aria-label="Message on the page" defaultValue={link.data.message} placeholder="Message on the page, e.g. Show us your table!" maxLength={300} />
           <button>{url ? 'Replace the link' : 'Create the page'}</button>
-          {url && <button type="button" className="link" onClick={() => window.confirm('Turn the page off? The old link stops working.') && run(async () => { await api('/share-link', 'DELETE'); link.reload(); })}>Turn off</button>}
+          {url && <button type="button" className="link" onClick={async () => await sure('Turn the page off?', 'Turn off', 'The old link stops working.') && run(async () => { await api('/share-link', 'DELETE'); link.reload(); })}>Turn off</button>}
         </form>
       )}
       <div className="grid">{photos.data?.map(p => {

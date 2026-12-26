@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   capabilitiesFor, countText, PLATFORMS, splitIntoThread, targetSegments, validateThread,
   type Account, type MediaAsset, type PlatformId, type Post, type QuotaStatus,
 } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
-import { Avatar, Badge, ErrorText, Page, platformColor } from '../ui.tsx';
+import { Avatar, Badge, ErrorText, Icon, Loading, Page, platformColor } from '../ui.tsx';
+import { ask, copy, sure, toast } from '../feedback.tsx';
 
 type Poll = { options: string[]; durationMinutes: number };
 type Override = { text?: string; firstComment?: string; contentType?: 'story' | 'reel' | 'short'; scheduleMode?: 'platform'; overrides: Record<string, unknown> };
@@ -19,6 +20,14 @@ const toLocal = (iso: string) => new Date(new Date(iso).getTime() - new Date(iso
 let nextKey = 1;
 const part = (text = '', mediaIds: string[] = []): Part => ({ key: nextKey++, text, mediaIds });
 
+type Unsaved = { parts: Omit<Part, 'key'>[]; alt: Record<string, string>; selected: Record<string, Override>; schedule: string; repeat: string };
+const keptAs = () => `compose:${localStorage.getItem('workspace') ?? ''}`;
+const unsaved = {
+  read: (): Unsaved | null => { try { return JSON.parse(sessionStorage.getItem(keptAs()) ?? 'null'); } catch { return null; } },
+  write: (v: Unsaved) => { if (v.parts.some(p => p.text || p.mediaIds.length)) sessionStorage.setItem(keptAs(), JSON.stringify(v)); else sessionStorage.removeItem(keptAs()); },
+  clear: () => sessionStorage.removeItem(keptAs()),
+};
+
 export function Composer() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -26,7 +35,7 @@ export function Composer() {
   const query = useSearchParams()[0];
   const at = query.get('at');
   const accounts = useData<Account[]>('/accounts');
-  const library = useData<{ items: MediaAsset[] }>('/media?limit=40');
+  const library = useData<{ items: MediaAsset[] }>('/media?limit=200');
   const templates = useData<{ id: string; name: string; body: string; kind: string }[]>('/templates');
   const quotas = useData<QuotaStatus[]>('/quotas');
   const sets = useData<{ id: string; name: string; accountIds: string[] }[]>('/sets');
@@ -37,11 +46,11 @@ export function Composer() {
   const [tab, setTab] = useState<string>();
   const [schedule, setSchedule] = useState('');
   const [repeat, setRepeat] = useState('');
-  const [message, setMessage] = useState<string>();
   const dragged = useRef<number>(null);
   const [focal, setFocal] = useState<Record<string, [number, number]>>({});
   const { busy, error, run } = useAction();
   const post = id && existing.data?.id === id ? existing.data : undefined;
+  const loading = !!id && !post;
   const editable = !post || ['draft', 'pending_approval', 'scheduled', 'cancelled'].includes(post.status);
 
   useEffect(() => {
@@ -57,8 +66,23 @@ export function Composer() {
   }, [post?.id]);
   useEffect(() => {
     if (id) return;
-    setParts([part(query.get('text') ?? '', query.get('media') ? [query.get('media')!] : [])]); setAlt({}); setSelected({}); setSchedule(at && !Number.isNaN(Date.parse(at)) ? toLocal(at) : ''); setRepeat('');
+    const time = at && !Number.isNaN(Date.parse(at)) ? toLocal(at) : '';
+    const kept = query.get('text') || query.get('media') ? null : unsaved.read();
+    setParts(kept?.parts.length ? kept.parts.map(p => part(p.text, p.mediaIds)) : [part(query.get('text') ?? '', query.get('media') ? [query.get('media')!] : [])]);
+    setAlt(kept?.alt ?? {});
+    setSelected(kept?.selected ?? {});
+    setSchedule(time || (kept?.schedule ?? ''));
+    setRepeat(kept?.repeat ?? '');
   }, [id, at]);
+  // A new post survives a look at another screen; it is kept in this tab until saved.
+  useEffect(() => { if (!id) unsaved.write({ parts, alt, selected, schedule, repeat }); }, [id, parts, alt, selected, schedule, repeat]);
+  // Publishing finishes on the server, so look again until it has.
+  useEffect(() => {
+    if (post?.status !== 'publishing' && !post?.targets.some(t => ['queued', 'publishing'].includes(t.status))) return;
+    if (post.status === 'scheduled') return;
+    const timer = setInterval(existing.reload, 2500);
+    return () => clearInterval(timer);
+  }, [post]);
 
   const mediaOf = (ids: string[]) => ids.map(m => library.data?.items.find(x => x.id === m)).filter((x): x is MediaAsset => !!x);
   const segments = parts.map(p => ({ text: p.text, media: mediaOf(p.mediaIds).map(m => ({ ...m, alt: alt[m.id] })) }));
@@ -75,9 +99,9 @@ export function Composer() {
     return next;
   });
   const applySet = (ids: string[]) => setSelected(s => Object.fromEntries(ids.filter(x => accounts.data?.some(a => a.id === x)).map(x => [x, s[x] ?? { overrides: {} }])));
-  const saveSet = () => {
-    const name = window.prompt('Name this set of channels');
-    if (name?.trim()) void run(async () => { await api('/sets', 'POST', { name, accountIds: chosen.map(a => a.id) }); sets.reload(); });
+  const saveSet = async () => {
+    const name = await ask({ title: 'Save these channels as a set', label: 'Name' });
+    if (name?.trim()) void run(async () => { await api('/sets', 'POST', { name, accountIds: chosen.map(a => a.id) }); sets.reload(); toast('Set saved.'); });
   };
   const addSignature = (body: string) => setParts(list => list.map((p, i) => (i === list.length - 1 ? { ...p, text: p.text.trim() ? `${p.text.trimEnd()}\n\n${body}` : body } : p)));
   const shortenLinks = () => run(async () => {
@@ -95,7 +119,7 @@ export function Composer() {
     return next;
   });
   const attach = (key: number, mediaId: string) => edit(key, p => ({ mediaIds: [...new Set([...p.mediaIds, mediaId])] }));
-  const upload = (key: number, files: FileList) => run(async () => {
+  const upload = (key: number, files: File[]) => run(async () => {
     for (const file of files) {
       const form = new FormData();
       form.set('file', file);
@@ -130,26 +154,34 @@ export function Composer() {
         return { accountId: a.id, text, firstComment: firstComment || undefined, contentType, scheduleMode, overrides, poll };
       }),
     };
-    return api<Post>(post ? `/posts/${post.id}` : '/posts', post ? 'PUT' : 'POST', body);
+    return api<Post>(id ? `/posts/${id}` : '/posts', id ? 'PUT' : 'POST', body);
   };
-  const act = (action: 'save' | 'publish' | 'submit') => run(async () => {
-    setMessage(undefined);
+  const late = !!schedule && new Date(schedule).getTime() < Date.now();
+  const wrong = chosen.filter(a => !check(a).ok).map(a => a.displayName);
+  const reason = loading ? '' : !chosen.length ? 'Pick at least one account.' : wrong.length ? `Not ready for ${wrong.join(', ')}. The preview says why.` : late ? 'That time has passed. Pick a later one, or clear it to post now.' : '';
+  const act = async (action: 'save' | 'publish' | 'submit') => {
+    if (action === 'publish' && !schedule && !await sure(`Post now to ${chosen.length === 1 ? chosen[0]!.displayName : `${chosen.length} accounts`}?`, 'Post now', 'It goes out straight away.')) return;
+    await run(async () => {
     const saved = await save();
+    // It exists now, so a retry after an error below edits it instead of making a second one.
+    if (!id) { unsaved.clear(); navigate(`/compose/${saved.id}`, { replace: true }); }
+    try {
     if (action === 'publish') {
       const out = await api<{ approvalRequired?: string }>(`/posts/${saved.id}/publish`, 'POST', schedule ? { at: new Date(schedule).toISOString() } : {});
-      setMessage(out.approvalRequired ? `Sent for approval: ${out.approvalRequired}` : schedule ? 'Scheduled.' : 'Publishing now.');
+      toast(out.approvalRequired ? `Sent for approval: ${out.approvalRequired}` : schedule ? 'Scheduled.' : 'Publishing now.');
     } else if (action === 'submit') {
       await api(`/posts/${saved.id}/submit`, 'POST', {});
-      setMessage('Sent for approval.');
-    } else setMessage('Draft saved.');
-    if (post) existing.reload();
-    else navigate(`/compose/${saved.id}`);
-  });
+      toast('Sent for approval.');
+    } else toast('Draft saved.');
+    } finally { existing.reload(); }
+    });
+  };
   const onTarget = (fn: () => Promise<unknown>) => run(async () => { await fn(); existing.reload(); setTimeout(existing.reload, 2500); });
 
   return (
     <Page title={post ? 'Post' : 'Compose'} actions={post && <Badge status={post.targets.some(t => t.status === 'action_required') ? 'action_required' : post.status} />}>
-      <div className="composer">
+      {loading && !existing.error && <Loading />}
+      <div className="composer" hidden={loading}>
         <section>
           <fieldset disabled={!editable}>
             <legend>Post to</legend>
@@ -159,13 +191,13 @@ export function Composer() {
                 <Avatar id={a.platform} size={26} />{a.displayName}
               </label>
             ))}
-            {accounts.data && !accounts.data.length && <p>Connect an account first.</p>}
+            {accounts.data && !accounts.data.length && <p><Link to="/connections">Connect an account</Link> to start posting.</p>}
             {(!!sets.data?.length || !!chosen.length) && (
               <div className="row sets">
                 {sets.data?.map(s => (
                   <span key={s.id} className="chip">
                     <button type="button" className="link" onClick={() => applySet(s.accountIds)}>{s.name}</button>
-                    <button type="button" className="link" aria-label={`Delete set ${s.name}`} onClick={() => window.confirm(`Delete the set "${s.name}"?`) && run(async () => { await api(`/sets/${s.id}`, 'DELETE'); sets.reload(); })}>×</button>
+                    <button type="button" className="link" aria-label={`Delete set ${s.name}`} onClick={async () => await sure(`Delete the set "${s.name}"?`) && run(async () => { await api(`/sets/${s.id}`, 'DELETE'); sets.reload(); })}>×</button>
                   </span>
                 ))}
                 {!!chosen.length && <button type="button" className="link" onClick={saveSet}>Save as a set</button>}
@@ -221,7 +253,7 @@ export function Composer() {
                   </div>
                 )}
                 <label>{parts.length > 1 ? <span className="sr-only">Text of part {i + 1}</span> : 'Text'}
-                  <textarea rows={parts.length > 1 ? 4 : 7} value={p.text} disabled={!editable} onChange={e => edit(p.key, () => ({ text: e.target.value }))} />
+                  <textarea rows={parts.length > 1 ? 4 : 7} placeholder={parts.length > 1 ? undefined : 'What do you want to say?'} value={p.text} disabled={!editable} onChange={e => edit(p.key, () => ({ text: e.target.value }))} />
                 </label>
                 <div className="thumbs">
                   {mediaOf(p.mediaIds).map(m => (
@@ -248,7 +280,7 @@ export function Composer() {
                 </div>
                 {editable && (
                   <div className="row">
-                    <label className="button secondary">Upload<input hidden type="file" multiple accept="image/*,video/*" onChange={e => e.target.files && upload(p.key, e.target.files)} /></label>
+                    <label className="button secondary">{busy ? 'Working…' : 'Upload'}<input hidden disabled={busy} type="file" multiple accept="image/*,video/*" onChange={e => { if (e.target.files?.length) void upload(p.key, [...e.target.files]); e.target.value = ''; }} /></label>
                     <select value="" aria-label={`Add from library to part ${i + 1}`} onChange={e => e.target.value && attach(p.key, e.target.value)}>
                       <option value="">Add from library…</option>
                       {library.data?.items.map(m => <option key={m.id} value={m.id}>{m.filename}</option>)}
@@ -313,8 +345,8 @@ export function Composer() {
                     {f.label}{f.required && ' *'}
                     {f.type === 'select' ? (
                       <select disabled={!editable} value={String(o.overrides[f.name] ?? '')} onChange={e => setField(f.name, e.target.value || undefined)}>
-                        <option value="">Default</option>
-                        {f.options!.map(x => <option key={x}>{x}</option>)}
+                        <option value="">{f.name === 'privacy' ? `Default (${f.options![0]!.toLowerCase().replaceAll('_', ' ')})` : 'Default'}</option>
+                        {f.options!.map(x => <option key={x} value={x}>{x.toLowerCase().replaceAll('_', ' ')}</option>)}
                       </select>
                     ) : (
                       <input disabled={!editable} value={String(o.overrides[f.name] ?? '')} onChange={e => setField(f.name, e.target.value || undefined)} />
@@ -365,26 +397,29 @@ export function Composer() {
                     </div>
                   ))}
                 </div>
-                <p className={result.ok ? 'ok' : 'error'}>{result.length}/{result.limit} {result.errors.join(' ')}</p>
+                <p className={result.ok ? 'ok' : 'error'}>{result.length} of {result.limit} characters. {result.errors.join(' ')}</p>
                 {result.suggestedSegments && editable && <button className="secondary" onClick={() => autoSplit(platform)}>Split into a thread of {result.suggestedSegments.length}</button>}
                 {[...result.warnings, caps.note].filter(Boolean).map(w => <p key={w} className="hint">{w}</p>)}
               </>
             );
-          })() : <p className="empty">Select accounts to see previews.</p>}
+          })() : <div className="blank"><Icon name="compose" /><strong>Your preview appears here</strong><p>Pick an account under “Post to” to see how the post will look and whether it fits.</p></div>}
         </section>
       </div>
 
-      {editable && (
-        <div className="row bar">
-          <label>Schedule<input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)} /></label>
-          <label>Repeat every (days)<input type="number" min={1} max={365} value={repeat} onChange={e => setRepeat(e.target.value)} /></label>
+      {editable && !loading && (
+        <div className="bar">
+          <div className="row">
+          <label>Schedule<input type="datetime-local" min={toLocal(new Date().toISOString())} value={schedule} onChange={e => setSchedule(e.target.value)} /></label>
+          <label>Repeat every (days)<input type="number" placeholder="Never" min={1} max={365} value={repeat} onChange={e => setRepeat(e.target.value)} /></label>
           <button className="secondary" disabled={busy || !chosen.length} onClick={() => act('save')}>Save draft</button>
-          <button className="secondary" disabled={busy || !chosen.length || invalid} onClick={() => act('submit')}>Submit for approval</button>
-          <button disabled={busy || !chosen.length || invalid} onClick={() => act('publish')}>{schedule ? 'Schedule' : 'Post now'}</button>
+          <button className="secondary" disabled={busy || !chosen.length || invalid || late} onClick={() => act('submit')}>Submit for approval</button>
+          <button disabled={busy || !chosen.length || invalid || late} onClick={() => act('publish')}>{busy ? 'Working…' : schedule ? 'Schedule' : 'Post now'}</button>
+          </div>
+          {reason && <small role="status">{reason}</small>}
+          <ErrorText error={error} />
         </div>
       )}
-      <ErrorText error={error} />
-      {message && <p className="ok" role="status">{message}</p>}
+      <ErrorText error={existing.error} />
 
       {post && (
         <>
@@ -401,13 +436,13 @@ export function Composer() {
                     return (
                       <>
                         {actions.includes('edit') && (
-                          <button className="secondary" onClick={() => {
-                            const text = window.prompt('New text for the published post', t.segments[0]?.text ?? post.text);
-                            if (text) onTarget(() => api(url, 'PUT', { text }));
+                          <button className="secondary" onClick={async () => {
+                            const text = await ask({ title: 'Edit the published post', label: 'Text', type: 'textarea', value: t.segments[0]?.text ?? post.text });
+                            if (text) void onTarget(() => api(url, 'PUT', { text }));
                           }}>Edit</button>
                         )}
                         {actions.includes('delete') ? (
-                          <button className="link" onClick={() => window.confirm(`Delete this from ${t.accountName} on the platform? This cannot be undone.`) && onTarget(() => api(url, 'DELETE'))}>Delete from platform</button>
+                          <button className="link" onClick={async () => await sure(`Delete this from ${t.accountName} ?`, 'Delete', 'It is removed from the network. This cannot be undone.') && onTarget(() => api(url, 'DELETE'))}>Delete from platform</button>
                         ) : <small>{PLATFORMS[t.platform as PlatformId].name} only allows deleting in its own app</small>}
                       </>
                     );
@@ -416,8 +451,8 @@ export function Composer() {
                   {t.status === 'partial' && <button onClick={() => onTarget(() => api(`/posts/${post.id}/targets/${t.id}/resume`, 'POST', {}))}>Resume thread</button>}
                   {t.status === 'action_required' && (
                     <>
-                      <button className="secondary" onClick={() => navigator.clipboard.writeText(t.text ?? post.text)}>Copy text</button>
-                      <button onClick={() => onTarget(() => api(`/posts/${post.id}/targets/${t.id}/posted`, 'POST', { url: window.prompt('Link to your post (optional)') || undefined }))}>I posted it</button>
+                      <button className="secondary" onClick={() => copy(t.text ?? post.text)}>Copy text</button>
+                      <button onClick={async () => { const url = await ask({ title: 'Mark as posted', label: 'Link to your post (optional)', optional: true, action: 'Mark as posted' }); if (url !== null) void onTarget(() => api(`/posts/${post.id}/targets/${t.id}/posted`, 'POST', { url: url || undefined })); }}>I posted it</button>
                     </>
                   )}
                 </div>
@@ -438,7 +473,7 @@ export function Composer() {
           <div className="row">
             {post.status === 'scheduled' && <button className="secondary" onClick={() => onTarget(() => api(`/posts/${post.id}/cancel`, 'POST', {}))}>Cancel schedule</button>}
             {post.status !== 'publishing' && (
-              <button className="link" onClick={() => window.confirm('Delete this post here? Already published copies stay on the platforms.') && run(async () => { await api(`/posts/${post.id}`, 'DELETE'); navigate('/'); })}>Delete</button>
+              <button className="link" onClick={async () => await sure('Delete this post?', 'Delete', 'Copies already published stay on the networks.') && run(async () => { await api(`/posts/${post.id}`, 'DELETE'); navigate('/'); })}>Delete</button>
             )}
           </div>
         </>
