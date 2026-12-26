@@ -94,6 +94,7 @@ export function Calendar() {
         <Link className="button" to="/compose">+ Create post</Link>
         <Link className="button secondary" to="/connections">Add channel</Link>
         <h2>Channels</h2>
+        {accounts.data && !accounts.data.length && <p className="hint">None yet. <Link to="/setup">Set up my accounts</Link></p>}
         <ul>
           <li><button className={!only ? 'on' : ''} aria-pressed={!only} onClick={() => setOnly(undefined)}>All channels</button></li>
           {accounts.data?.map(a => (

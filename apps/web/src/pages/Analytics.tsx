@@ -142,8 +142,8 @@ export function Analytics() {
               <ul>{data.bestTimes.map(s => <li key={`${s.weekday}-${s.hourUtc}`}>{DAYS[local(s.weekday, s.hourUtc).day]} {local(s.weekday, s.hourUtc).time}: {s.avgEngagement.toFixed(1)} average engagement ({plural(s.posts, 'post')})</li>)}</ul>
             </>
           )}
-          {!!data.topPosts.length && <h2>Top posts</h2>}
-          <ul className="list">{data.topPosts.map(p => <li key={p.targetId}><Link to={`/compose/${p.postId}`}>{p.text}</Link><div className="row"><Platform id={p.platform} /><small>{p.engagement} engagement</small></div></li>)}</ul>
+          {!!data.topPosts.length && <><h2>Top posts</h2><p className="hint">“Make again” copies the post into a new one. Change the opening before you post it.</p></>}
+          <ul className="list">{data.topPosts.map(p => <li key={p.targetId}><Link to={`/compose/${p.postId}`}>{p.text}</Link><div className="row"><Platform id={p.platform} /><small>{p.engagement} engagement</small><Link className="push" to={`/compose?again=${p.postId}`} aria-label={`Make again: ${p.text.slice(0, 60)}`}>Make again</Link></div></li>)}</ul>
         </>
       )}
     </Page>

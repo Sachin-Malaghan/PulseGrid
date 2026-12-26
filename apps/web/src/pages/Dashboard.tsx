@@ -55,6 +55,7 @@ export function Dashboard() {
         ))}
       </div>
 
+      {accounts.data && !accounts.data.length && <p className="notice">No social accounts yet. <Link to="/setup">Set them up step by step</Link></p>}
       {broken.map(a => <p className="notice" key={a.id}>{a.displayName} <Badge status={a.status} /> <Link to="/connections">Reconnect</Link></p>)}
       {todo.map(p => <p className="notice" key={p.id}>Waiting for you to post: <Link to={`/compose/${p.id}`}>{p.text.slice(0, 60)}</Link></p>)}
       {!!failed.length && <p className="notice">{plural(failed.length, 'post')} did not go out. <Link to={`/compose/${failed[0]!.id}`}>{failed.length === 1 ? 'See why' : 'Open the latest'}</Link></p>}

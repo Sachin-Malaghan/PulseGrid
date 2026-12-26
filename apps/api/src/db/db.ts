@@ -74,7 +74,7 @@ export async function createDb(url: string | undefined, dataDir: string | undefi
 
 export async function migrate(db: Db, url: string | undefined): Promise<void> {
   await db.query('create table if not exists schema_migrations (version int primary key)');
-  for (const [version, file] of [[1, './schema.sql'], [2, './migrations/002_threads.sql'], [3, './migrations/003_feeds.sql'], [4, './migrations/004_automations.sql'], [5, './migrations/005_growth.sql']] as const) {
+  for (const [version, file] of [[1, './schema.sql'], [2, './migrations/002_threads.sql'], [3, './migrations/003_feeds.sql'], [4, './migrations/004_automations.sql'], [5, './migrations/005_growth.sql'], [6, './migrations/006_setup.sql'], [7, './migrations/007_promote.sql']] as const) {
     if (await db.one('select 1 from schema_migrations where version = $1', [version])) continue;
     const sql = await readFile(new URL(file, import.meta.url), 'utf8');
     const statements = sql.replace(/^\s*--.*$/gm, '').split(/;\s*$/m).map(s => s.trim()).filter(Boolean);

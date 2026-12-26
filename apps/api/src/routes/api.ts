@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { capabilitiesFor, DELEGABLE_SCOPES, PLATFORM_IDS, ROLES, postInputSchema, type Scope } from '@pulsegrid/shared';
+import { capabilitiesFor, DELEGABLE_SCOPES, PLATFORM_IDS, ROLES, postInputSchema, setupSchema, type Scope } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { id } from '../lib/crypto.ts';
@@ -23,6 +23,8 @@ import { createFeed, deleteFeed, listFeeds } from '../modules/feeds.ts';
 import { createRule, deleteRule, listRules, RULE_ACTIONS, RULE_METRICS } from '../modules/automations.ts';
 import * as tools from '../modules/tools.ts';
 import * as growth from '../modules/growth.ts';
+import { createLink, deleteLink, linkInput, listLinks } from '../modules/links.ts';
+import { createKeywordReply, deleteKeywordReply, keywordInput, listKeywordReplies } from '../modules/replies.ts';
 import * as uploads from '../modules/uploads.ts';
 import * as workspaces from '../modules/workspaces.ts';
 import { refreshPostStatus } from '../modules/publisher.ts';
@@ -105,6 +107,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   app.get('/customer-photos', async req => growth.customerPhotos(ctx, scope(req, 'read').workspaceId));
   app.get('/brand-voice', async req => growth.brandVoice(ctx, scope(req, 'read').workspaceId));
   app.put('/brand-voice', async req => { await growth.setBrandVoice(ctx, human(req), body(req, z.object({ text: z.string().max(4000) })).text); return { ok: true }; });
+  app.get('/setup', async req => growth.setup(ctx, scope(req, 'read').workspaceId));
+  app.put('/setup', async req => growth.saveSetup(ctx, human(req), body(req, setupSchema)));
   app.get('/locations', async req => growth.locations(ctx, human(req).userId));
 
   // ---- Media ----
@@ -240,6 +244,12 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   app.delete('/feeds/:id', async req => { await deleteFeed(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
 
   // ---- Automations ----
+  app.get('/links', async req => listLinks(ctx, scope(req, 'read').workspaceId));
+  app.post('/links', async req => createLink(ctx, human(req), body(req, linkInput)));
+  app.delete('/links/:id', async req => { await deleteLink(ctx, human(req), P(req, 'id')); return { ok: true }; });
+  app.get('/keyword-replies', async req => listKeywordReplies(ctx, adapters, scope(req, 'read').workspaceId));
+  app.post('/keyword-replies', async req => createKeywordReply(ctx, manager(req), body(req, keywordInput)));
+  app.delete('/keyword-replies/:id', async req => { await deleteKeywordReply(ctx, manager(req), P(req, 'id')); return { ok: true }; });
   app.get('/automations', async req => listRules(ctx, scope(req, 'read').workspaceId));
   app.post('/automations', async req => {
     const b = body(req, z.object({

@@ -26,6 +26,7 @@ import { readSession, resolveBearer } from './modules/auth/guard.ts';
 import { finishOAuth } from './modules/connections.ts';
 import { runPreflight } from './modules/preflight.ts';
 import * as growth from './modules/growth.ts';
+import { followLink } from './modules/links.ts';
 import { checkSignature, createStorage, MAX_UPLOAD, type Storage } from './modules/media.ts';
 import { paymentProviders } from './modules/billing.ts';
 import { mcpHandler } from './modules/mcp.ts';
@@ -219,6 +220,11 @@ export async function buildApp({ ctx, adapters, storage }: Services): Promise<Fa
 
   // ---- Public: demo requests and the customer photo page. No sign-in, so each is rate limited. ----
   app.post('/public/demo', async req => { await growth.requestDemo(ctx, req.ip, growth.demoRequest.parse(req.body ?? {})); return { ok: true }; });
+  app.get('/l/:code', async (req, reply) => {
+    const url = await followLink(ctx, (req.params as any).code, { method: req.method, agent: req.headers['user-agent'] });
+    // Not cached, so every visit is counted and a deleted link stops working.
+    return url ? reply.header('cache-control', 'no-store').redirect(url) : reply.redirect('/');
+  });
   app.get('/public/share/:token', async req => {
     const p = await growth.sharePage(ctx, (req.params as any).token);
     return { name: p.name, message: p.message };

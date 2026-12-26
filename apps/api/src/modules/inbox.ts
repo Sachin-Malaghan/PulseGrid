@@ -7,6 +7,8 @@ import type { Job } from '../lib/queue.ts';
 import { PlatformError } from './adapters/base.ts';
 import type { Adapters } from './adapters/index.ts';
 import type { InboxItem } from './adapters/types.ts';
+import { answerKeyword } from './replies.ts';
+import { takeToken } from '../lib/ratelimit.ts';
 import { getAccountRef, markNeedsReauth } from './connections.ts';
 import { assertCanWrite, checkContent, checkPlatforms, decideOutbound, markUntrustedRead } from './policy.ts';
 
@@ -48,6 +50,7 @@ export async function ingest(ctx: Ctx, adapters: Adapters, account: any, items: 
       await ctx.db.query(`update inbox_threads set status = 'open', snoozed_until = null where id = $1 and status in ('closed','snoozed')`, [thread.id]);
       await emit(ctx, account.workspace_id, 'comment.received', { threadId: thread.id, platform: account.platform, author: item.author });
       await applyRules(ctx, adapters, account.workspace_id, account, thread.id, item);
+      await answerKeyword(ctx, account, thread.id, item);
     });
   }
   return added;
@@ -166,6 +169,16 @@ export function replyHandler(ctx: Ctx, adapters: Adapters) {
     const last = await ctx.db.one(`select external_id from inbox_messages where thread_id = $1 and direction = 'in' order by received_at desc limit 1`, [m.thread_id]);
     try {
       const account = await getAccountRef(ctx, adapters, m.workspace_id, m.social_account_id);
+      if (job.payload.private && adapter.privateReply) {
+        // Meta allows 750 an hour per account; the rest wait their turn.
+        const turn = await takeToken(ctx.db, `private-reply:${m.social_account_id}`, 600, 3600_000, ctx.now());
+        if (!turn.ok) return void (await ctx.queue.add('reply', job.payload, { workspaceId: m.workspace_id, runAt: new Date(ctx.now().getTime() + turn.retryAfterMs + 60_000), maxAttempts: 1 }));
+        const dm = await adapter.privateReply(account, job.payload.commentId, m.body);
+        await ctx.db.query(`update inbox_messages set state = 'sent', external_id = $2 where id = $1`, [m.id, dm.externalId]);
+        // The message is what matters; a missing "check your messages" is not a failure.
+        if (job.payload.publicText) await adapter.reply(account, { threadId: m.external_thread_id, lastMessageId: job.payload.commentId }, job.payload.publicText).catch(() => undefined);
+        return;
+      }
       const sent = await adapter.reply(account, { threadId: m.external_thread_id, lastMessageId: last?.external_id }, m.body);
       await ctx.db.query(`update inbox_messages set state = 'sent', external_id = $2 where id = $1`, [m.id, sent.externalId]);
     } catch (e: any) {

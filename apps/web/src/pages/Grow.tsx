@@ -1,10 +1,11 @@
-// Month planner, customer photos, brand voice and the view across locations.
+// Month planner, links and replies, customer photos, brand voice and the view across locations.
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Account } from '@pulsegrid/shared';
 import { api, plural, useAction, useData } from '../api.ts';
 import { ErrorText, Page } from '../ui.tsx';
 import { copy, sure, toast } from '../feedback.tsx';
+import { Assistant, Promote } from './Promote.tsx';
 
 type Photo = { id: string; thumbUrl: string | null; url: string; handle: string; note: string };
 type Location = { id: string; name: string; channels: number; scheduled: number; waiting: number; published: number; failed: number };
@@ -154,6 +155,20 @@ function Locations() {
   );
 }
 
+const TABS = [
+  { id: 'plan', label: 'Plan', show: () => <><Planner /><Assistant /><BrandVoice /></> },
+  { id: 'promote', label: 'Links and replies', show: () => <Promote /> },
+  { id: 'photos', label: 'Customer photos', show: () => <CustomerPhotos /> },
+  { id: 'locations', label: 'Locations', show: () => <Locations /> },
+];
+
 export function Grow() {
-  return <Page title="Grow"><Planner /><CustomerPhotos /><BrandVoice /><Locations /></Page>;
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find(t => t.id === params.get('tab')) ?? TABS[0]!;
+  return (
+    <Page title="Grow">
+      <div className="tabs" role="tablist" aria-label="Grow">{TABS.map(t => <button key={t.id} role="tab" aria-selected={t === tab} className="secondary" onClick={() => setParams(t === TABS[0] ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>)}</div>
+      {tab.show()}
+    </Page>
+  );
 }

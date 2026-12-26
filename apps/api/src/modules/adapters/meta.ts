@@ -2,13 +2,21 @@
 import { call, PlatformError, query, tokenRequest, waitFor } from './base.ts';
 import type { AccountRef, AdapterEnv, InboxItem, Metrics, PlatformAdapter } from './types.ts';
 
-function metaLogin(env: AdapterEnv, scope: string) {
+function metaLogin(env: AdapterEnv, scopes: string) {
+  // Private answers to comments need pages_messaging, which Meta must approve first. Asking early would break sign-in.
+  const messaging = env.env.META_PRIVATE_REPLIES === 'true';
+  const scope = messaging ? `${scopes},pages_messaging` : scopes;
   const { META_APP_ID: cid, META_APP_SECRET: secret } = env.env;
   const G = `https://graph.facebook.com/${env.env.META_GRAPH_VERSION ?? 'v24.0'}`;
   const graph = async (token: string, path: string, params?: Record<string, string | undefined>, commit = false) =>
     (await call(env, `${G}/${path}`, { bearer: token, ...(params ? { form: params, commit } : {}) })).data;
   return {
     G, graph,
+    /** One per comment, within 7 days of it. The Page token stands for the Page, also for its Instagram account. */
+    privateReply: messaging ? async (a: AccountRef, commentId: string, body: string) => {
+      const sent = await graph(a.accessToken, 'me/messages', { recipient: JSON.stringify({ comment_id: commentId }), message: JSON.stringify({ text: body }) }, true);
+      return { externalId: String(sent.message_id) };
+    } : undefined,
     configured: () => !!(cid && secret),
     authUrl: ({ state, redirectUri }: { state: string; redirectUri: string }) =>
       `https://www.facebook.com/${env.env.META_GRAPH_VERSION ?? 'v24.0'}/dialog/oauth?${query({ client_id: cid, redirect_uri: redirectUri, state, scope, response_type: 'code' })}`,
@@ -67,6 +75,7 @@ export function facebook(env: AdapterEnv): PlatformAdapter {
       return { items };
     },
     async reply(a, thread, body) { return { externalId: (await graph(a.accessToken, `${thread.threadId}/comments`, { message: body }, true)).id }; },
+    privateReply: meta.privateReply,
     async hide(a, messageId) { await graph(a.accessToken, messageId, { is_hidden: 'true' }); },
     async fetchInsights(a, ids) {
       const out: Record<string, Metrics> = {};
@@ -132,6 +141,7 @@ export function instagram(env: AdapterEnv): PlatformAdapter {
       return { items };
     },
     async reply(a, thread, body) { return { externalId: (await graph(a.accessToken, `${thread.threadId}/replies`, { message: body }, true)).id }; },
+    privateReply: meta.privateReply,
     async hide(a, messageId) { await graph(a.accessToken, messageId, { hide: 'true' }); },
     async fetchInsights(a, ids) {
       const out: Record<string, Metrics> = {};

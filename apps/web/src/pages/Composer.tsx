@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   capabilitiesFor, countText, PLATFORMS, splitIntoThread, targetSegments, validateThread,
-  type Account, type MediaAsset, type PlatformId, type Post, type QuotaStatus,
+  hasAdLabel, type Account, type MediaAsset, type PlatformId, type Post, type QuotaStatus,
 } from '@pulsegrid/shared';
 import { api, useAction, useData, when } from '../api.ts';
 import { Avatar, Badge, ErrorText, Icon, Loading, Page, platformColor } from '../ui.tsx';
 import { ask, copy, sure, toast } from '../feedback.tsx';
+import type { ShortLink } from './Promote.tsx';
 
 type Poll = { options: string[]; durationMinutes: number };
 type Override = { text?: string; firstComment?: string; contentType?: 'story' | 'reel' | 'short'; scheduleMode?: 'platform'; overrides: Record<string, unknown> };
@@ -34,6 +35,10 @@ export function Composer() {
   // A calendar slot passes the time it stands for.
   const query = useSearchParams()[0];
   const at = query.get('at');
+  // A post that did well, copied into a new one.
+  const again = id ? null : query.get('again');
+  const source = useData<Post>(again ? `/posts/${again}` : null);
+  const links = useData<ShortLink[]>('/links');
   const accounts = useData<Account[]>('/accounts');
   const library = useData<{ items: MediaAsset[] }>('/media?limit=200');
   const templates = useData<{ id: string; name: string; body: string; kind: string }[]>('/templates');
@@ -74,8 +79,17 @@ export function Composer() {
     setSchedule(time || (kept?.schedule ?? ''));
     setRepeat(kept?.repeat ?? '');
   }, [id, at]);
+  useEffect(() => {
+    if (!again || source.data?.id !== again) return;
+    setParts(source.data.segments.map(s => part(s.text, s.mediaIds)));
+    setAlt(source.data.altText);
+    setSelected(Object.fromEntries(source.data.targets.map(t => [t.accountId, { text: t.text ?? undefined, overrides: t.overrides }])));
+    setSchedule(''); setRepeat('');
+    navigate('/compose', { replace: true }); // so a reload keeps the changes made since
+    toast('Copied. Change the opening before you post it.');
+  }, [again, source.data]);
   // A new post survives a look at another screen; it is kept in this tab until saved.
-  useEffect(() => { if (!id) unsaved.write({ parts, alt, selected, schedule, repeat }); }, [id, parts, alt, selected, schedule, repeat]);
+  useEffect(() => { if (!id && !again) unsaved.write({ parts, alt, selected, schedule, repeat }); }, [id, again, parts, alt, selected, schedule, repeat]);
   // Publishing finishes on the server, so look again until it has.
   useEffect(() => {
     if (post?.status !== 'publishing' && !post?.targets.some(t => ['queued', 'publishing'].includes(t.status))) return;
@@ -109,6 +123,11 @@ export function Composer() {
     for (const p of parts) texts.push(p.text.includes('http') ? (await api<{ text: string }>('/tools/shorten', 'POST', { text: p.text })).text : p.text);
     setParts(list => list.map((p, i) => ({ ...p, text: texts[i] ?? p.text })));
   });
+  const labelAd = (accountId: string) => {
+    const own = selected[accountId]?.text;
+    if (own != null) patch(accountId, { text: `#ad ${own}` });
+    else setParts(list => list.map((p, i) => (i === 0 ? { ...p, text: `#ad ${p.text}` } : p)));
+  };
   const signatures = templates.data?.filter(t => t.kind === 'signature') ?? [];
   const patch = (accountId: string, p: Partial<Override>) => setSelected(s => ({ ...s, [accountId]: { ...s[accountId]!, ...p } }));
   const edit = (key: number, change: (p: Part) => Partial<Part>) => setParts(list => list.map(p => (p.key === key ? { ...p, ...change(p) } : p)));
@@ -293,6 +312,12 @@ export function Composer() {
           {editable && (
             <div className="row">
               {canThread && <button className="secondary" onClick={() => setParts(l => [...l, part()])}>+ Add to thread</button>}
+              {!!links.data?.length && (
+                <select value="" aria-label="Insert a counted link" onChange={e => { const l = links.data!.find(x => x.id === e.target.value); if (l) edit(parts[0]!.key, p => ({ text: `${p.text.trimEnd()}${p.text.trim() ? '\n' : ''}${l.short}` })); }}>
+                  <option value="">Insert a link…</option>
+                  {links.data.map(l => <option key={l.id} value={l.id}>{l.title}</option>)}
+                </select>
+              )}
               {!!templates.data?.some(t => t.kind === 'post') && (
                 <select value="" aria-label="Insert template" onChange={e => edit(parts[0]!.key, p => ({ text: p.text + (templates.data!.find(x => x.id === e.target.value)?.body ?? '') }))}>
                   <option value="">Insert a template…</option>
@@ -320,6 +345,8 @@ export function Composer() {
             const special = SPECIAL.filter(x => can.contentTypes.includes(x));
             const poll = o.overrides.poll as Poll | undefined;
             const preview = targetSegments(platform, segments, o);
+            const written = preview.map(x => x.text).join('\n');
+            const ads = links.data?.some(l => l.isAd && written.includes(l.short)) && !hasAdLabel(written);
             const setField = (name: string, value: unknown) => patch(active.id, { overrides: { ...o.overrides, [name]: value } });
             return (
               <>
@@ -399,6 +426,7 @@ export function Composer() {
                 </div>
                 <p className={result.ok ? 'ok' : 'error'}>{result.length} of {result.limit} characters. {result.errors.join(' ')}</p>
                 {result.suggestedSegments && editable && <button className="secondary" onClick={() => autoSplit(platform)}>Split into a thread of {result.suggestedSegments.length}</button>}
+                {ads && <p className="notice">You earn from a link here, so readers must be told. {editable && <button className="link" onClick={() => labelAd(active.id)}>Add #ad</button>}</p>}
                 {[...result.warnings, caps.note].filter(Boolean).map(w => <p key={w} className="hint">{w}</p>)}
               </>
             );

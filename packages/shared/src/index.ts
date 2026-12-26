@@ -1,6 +1,8 @@
 // Shared schemas and types used by the API, SDK, web and mobile (design §7).
 import { z } from 'zod';
 export * from './platforms.ts';
+export * from './setup.ts';
+export * from './promote.ts';
 import type { ContentType } from './threads.ts';
 export * from './threads.ts';
 

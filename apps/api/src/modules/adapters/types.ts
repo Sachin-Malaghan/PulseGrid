@@ -68,6 +68,8 @@ export interface PlatformAdapter {
 
   fetchInbox?(account: AccountRef, since: Date, postIds: string[]): Promise<InboxBatch>;
   reply?(account: AccountRef, thread: { threadId: string; lastMessageId: string }, body: string): Promise<{ externalId: string }>;
+  /** Answers a comment with a private message. Absent unless the network allows it on this server. */
+  privateReply?(account: AccountRef, commentId: string, body: string): Promise<{ externalId: string }>;
   hide?(account: AccountRef, messageId: string): Promise<void>;
 
   fetchInsights?(account: AccountRef, postIds: string[]): Promise<Record<string, Metrics>>;

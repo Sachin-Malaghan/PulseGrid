@@ -1,5 +1,6 @@
 // Demo requests, photos sent in by customers, brand voice and the view across locations.
 import { z } from 'zod';
+import type { Setup } from '@pulsegrid/shared';
 import { audit, type Actor, type Ctx } from '../context.ts';
 import { id, token } from '../lib/crypto.ts';
 import { badRequest, notFound, tooMany } from '../lib/errors.ts';
@@ -97,3 +98,17 @@ export const locations = (ctx: Ctx, userId: string) => ctx.db.many(
      (select count(*)::int from posts p where p.workspace_id = w.id and p.status in ('failed','partial')) as failed
    from workspace_members m join workspaces w on w.id = m.workspace_id where m.user_id = $1 order by w.name`,
   [userId, new Date(ctx.now().getTime() - 30 * 24 * HOUR)]);
+
+/** Business details and progress for the guided account setup page. */
+export async function setup(ctx: Ctx, workspaceId: string) {
+  const saved = (await ctx.db.one<{ setup: Setup }>('select setup from workspaces where id = $1', [workspaceId]))?.setup ?? {};
+  const logo = saved.logoId ? await ctx.db.one('select * from media_assets where id = $1 and workspace_id = $2', [saved.logoId, workspaceId]) : null;
+  return { ...saved, logo: logo ? toMedia(ctx, logo) : null };
+}
+
+export async function saveSetup(ctx: Ctx, actor: Actor, changes: Setup) {
+  requireHuman(actor, 'owner', 'admin', 'editor');
+  if (changes.logoId && !await ctx.db.one('select 1 from media_assets where id = $1 and workspace_id = $2', [changes.logoId, actor.workspaceId])) throw notFound('Logo');
+  await ctx.db.query('update workspaces set setup = setup || $2::jsonb where id = $1', [actor.workspaceId, JSON.stringify(changes)]);
+  return setup(ctx, actor.workspaceId);
+}

@@ -15,6 +15,7 @@ import { Inbox } from './pages/Inbox.tsx';
 import { Analytics } from './pages/Analytics.tsx';
 import { Media } from './pages/Media.tsx';
 import { Connections } from './pages/Connections.tsx';
+import { Setup } from './pages/Setup.tsx';
 import { Integrations } from './pages/Integrations.tsx';
 import { Billing, Settings, Team } from './pages/Account.tsx';
 
@@ -124,6 +125,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/media" element={<Media />} />
           <Route path="/connections" element={<Connections me={me} />} />
+          <Route path="/setup" element={<Setup me={me} />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/team" element={<Team me={me} />} />
           <Route path="/billing" element={<Billing />} />

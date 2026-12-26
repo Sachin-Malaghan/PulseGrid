@@ -9,6 +9,7 @@ import { idempotent } from './agents.ts';
 import { report } from './analytics.ts';
 import { listAccounts, platformCatalog } from './connections.ts';
 import { brandVoice } from './growth.ts';
+import { listLinks } from './links.ts';
 import { createReply, getThread, listThreads } from './inbox.ts';
 import { listMedia, uploadFromUrl, upload, type Storage } from './media.ts';
 import { recordAction } from './policy.ts';
@@ -73,6 +74,8 @@ export function buildMcpServer(ctx: Ctx, adapters: Adapters, storage: Storage, a
 
   tool('get_brand_voice', 'read', { description: 'How this business wants to sound. Read it before writing posts.', schema: empty, readOnly: true },
     async () => brandVoice(ctx, actor.workspaceId));
+  tool('list_links', 'read', { description: 'Short links that count clicks. Use the short address in posts. Where isAd is true the text must say #ad.', schema: empty, readOnly: true },
+    async () => listLinks(ctx, actor.workspaceId));
   tool('list_platforms', 'read', { description: 'Supported platforms and their limits', schema: empty, readOnly: true },
     async () => platformCatalog(ctx, adapters).map(p => ({ id: p.id, name: p.name, textLimit: p.textLimit, media: p.media, publish: p.publish, inbox: p.inbox, insights: p.insights, fields: p.overrides, available: p.available, note: p.note })));
   tool('list_connections', 'read', { description: 'Connected accounts and their health', schema: empty, readOnly: true },

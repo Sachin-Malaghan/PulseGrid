@@ -453,3 +453,31 @@ meter { width: 100%; height: .9rem; }
 /* Tiles you work with move less, and hold still while you point at or type in them. */
 .grid figure, .stat, .tile, .post-card { --bob: -5px; }
 :is(.grid figure, .stat, .tile, .post-card):is(:hover, :focus-within, :focus-visible) { animation-play-state: paused; }
+
+/* Guided account setup */
+.setup { display: grid; gap: 1rem; max-width: 62rem; }
+.setup h2 { margin: 0; }
+.setup .step { display: grid; place-items: center; flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--panel); font-style: normal; font-weight: 700; font-size: .9rem; }
+.setup .step.done { background: var(--good); color: var(--bg); }
+.push { margin-left: auto; }
+.setup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.setup-form .wide { grid-column: 1 / -1; }
+.logo { width: 3rem; height: 3rem; border-radius: 10px; object-fit: contain; background: var(--panel); }
+.setup progress { width: 100%; height: .5rem; margin: .8rem 0; accent-color: var(--accent); }
+.setup progress { appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: var(--panel); }
+.setup progress::-webkit-progress-bar { background: var(--panel); }
+.setup progress::-webkit-progress-value { background: var(--good); }
+.setup progress::-moz-progress-bar { background: var(--good); }
+.list .grow { flex: 1 1 10rem; display: grid; }
+.networks > li:hover { transform: none; }
+.guide { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.2rem; margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.guide ol { margin: 0 0 .8rem; padding-left: 1.2rem; }
+.list .guide li { background: none; border: 0; border-radius: 0; padding: .2rem 0; box-shadow: none; transform: none; }
+.guide .copies { list-style: none; margin: 0; padding: .4rem .9rem; border-radius: 12px; background: var(--panel); align-self: start; }
+.list .guide .copies li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .45rem 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .setup-form, .guide { grid-template-columns: minmax(0, 1fr); } .setup .networks .row > button { flex: 1 1 auto; } }
+
+/* Links, replies and assistant requests */
+.cut { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list li > p { margin: .4rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.prompt { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .92rem; background: var(--panel); border-radius: 12px; padding: .9rem 1rem; margin: .7rem 0 0; max-height: 22rem; overflow-y: auto; }

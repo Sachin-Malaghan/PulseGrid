@@ -2,6 +2,7 @@
 import {
   PLATFORMS, postInputSchema, validateThread, type ParsedPostInput, type PlatformId, type Post, type PostInput, type ThreadCheck,
 } from '@pulsegrid/shared';
+import { unlabelledAds } from './links.ts';
 import { audit, emit, type Actor, type Ctx } from '../context.ts';
 import { id, sha256 } from '../lib/crypto.ts';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.ts';
@@ -89,10 +90,14 @@ export async function validatePost(ctx: Ctx, actor: Actor, input: PostInput): Pr
     const media = (await getMediaRows(ctx, actor.workspaceId, s.mediaIds)).map(m => ({ id: m.id as string, mimeType: m.mime_type as string, sizeBytes: Number(m.size_bytes), alt: parsed.altText[m.id as string] }));
     segments.push({ text: s.text, media });
   }
-  return (await resolveTargets(ctx, actor.workspaceId, parsed)).map(t => ({
+  const targets = await resolveTargets(ctx, actor.workspaceId, parsed);
+  const ads = await unlabelledAds(ctx, actor.workspaceId, [...segments.map(s => s.text), ...targets.map(t => t.text ?? '')]);
+  const checked = targets.map(t => ({
     accountId: t.account.id, platform: t.account.platform, accountName: t.account.display_name,
     ...validateThread(t.account.platform as PlatformId, { segments, text: t.text, overrides: t.overrides, firstComment: t.firstComment, contentType: t.contentType, scheduleMode: t.scheduleMode }),
   }));
+  for (const c of checked) if (ads.length) c.warnings.push('You earn from a link here. Add #ad so readers know.');
+  return checked;
 }
 
 async function writeContent(ctx: Ctx, actor: Actor, postId: string, input: ParsedPostInput) {
