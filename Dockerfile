@@ -13,8 +13,8 @@ COPY apps/web apps/web
 RUN npm run build -w @pulsegrid/web
 
 FROM node:22-bookworm-slim
-# ffmpeg is used to inspect uploaded video.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# ffmpeg inspects uploaded video and makes new ones. The fonts are for titles and captions, Indian scripts included.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data WEB_DIST=/app/apps/web/dist
 COPY package.json package-lock.json ./

@@ -481,3 +481,19 @@ meter { width: 100%; height: .9rem; }
 .cut { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list li > p { margin: .4rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .prompt { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .92rem; background: var(--panel); border-radius: 12px; padding: .9rem 1rem; margin: .7rem 0 0; max-height: 22rem; overflow-y: auto; }
+.video-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; align-items: start; }
+.video-list > li { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.video-list video, .video-wait { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; background: #101418; border: 1px solid var(--line); }
+.video-wait { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1rem; padding: 1rem; text-align: center; background: var(--surface); }
+.video-wait progress { width: 80%; accent-color: var(--accent); }
+.video-list p { margin: 0; overflow-wrap: anywhere; }
+.genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: .6rem; margin: .6rem 0; }
+.genres label { display: flex; flex-direction: row; align-items: center; gap: .5rem; margin: 0; padding: .7rem .8rem; border: 2px solid var(--line); border-radius: 14px; background: var(--solid); font-weight: 600; cursor: pointer; }
+.genres label:hover, .genres label.on { border-color: var(--accent); }
+.genres label.on { background: color-mix(in srgb, var(--accent) 16%, var(--solid)); }
+.genres label:has(input:focus-visible) { outline: 3px solid var(--accent); }
+.genres input { position: absolute; opacity: 0; width: 1px; }
+.genres i { font-style: normal; font-size: 1.3rem; }
+.event.video { color: var(--text); background: var(--panel); outline: 1px dashed var(--accent); outline-offset: -1px; }
+.event.video.failed { outline-color: var(--bad); }
+details.panel > summary { font-weight: 600; cursor: pointer; }

@@ -6,7 +6,7 @@ import { call, PlatformError } from './adapters/base.ts';
 import type { AdapterEnv } from './adapters/types.ts';
 import { requireHuman } from './auth/guard.ts';
 
-export const TOOL_KINDS = ['dub', 'shortio', 'heygen', 'hubspot', 'reelfarm'] as const;
+export const TOOL_KINDS = ['dub', 'shortio', 'heygen', 'hubspot', 'reelfarm', 'gemini'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 
 const env = (ctx: Ctx): AdapterEnv => ({ fetch: ctx.fetch, now: ctx.now, sleep: ms => new Promise(r => setTimeout(r, ms)), env: {} });
@@ -35,7 +35,7 @@ export async function removeTool(ctx: Ctx, actor: Actor, kind: ToolKind) {
   await audit(ctx, actor, 'tool.removed', { kind });
 }
 
-async function load(ctx: Ctx, workspaceId: string, kind: ToolKind) {
+export async function load(ctx: Ctx, workspaceId: string, kind: ToolKind) {
   const r = await ctx.db.one('select secret_enc, meta from workspace_tools where workspace_id = $1 and kind = $2', [workspaceId, kind]);
   if (!r) throw notFound(`Connect ${kind} first`);
   return { key: ctx.vault.decrypt(r.secret_enc, context(workspaceId, kind)), domain: r.meta.domain as string | undefined };

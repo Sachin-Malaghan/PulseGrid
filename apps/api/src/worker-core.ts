@@ -8,6 +8,7 @@ import { inboxSyncHandler, replyHandler } from './modules/inbox.ts';
 import { followersHandler, insightsHandler } from './modules/analytics.ts';
 import { dispatchOutbox, webhookHandler } from './modules/events.ts';
 import { checkFeed } from './modules/feeds.ts';
+import { planVideos, workVideos } from './modules/videos.ts';
 import { automationHandler, scheduleRuleChecks } from './modules/automations.ts';
 
 export function registerHandlers(ctx: Ctx, adapters: Adapters, storage: Storage) {
@@ -64,7 +65,7 @@ export async function tick(ctx: Ctx) {
   await ctx.queue.drain();
 }
 
-export function startWorker(ctx: Ctx) {
+export function startWorker(ctx: Ctx, storage: Storage) {
   let stopped = false;
   const loop = (name: string, everyMs: number, fn: () => Promise<unknown>) => {
     const run = async () => {
@@ -80,6 +81,9 @@ export function startWorker(ctx: Ctx) {
   loop('polls', 60_000, () => schedulePolls(ctx));
   loop('feeds', 60_000, () => scheduleFeeds(ctx));
   loop('automations', 5 * 60_000, () => scheduleRuleChecks(ctx));
+  loop('video plans', 60_000, () => planVideos(ctx));
+  // On its own loop, not the queue: filming takes minutes and must not hold up publishing.
+  loop('videos', 5000, () => workVideos(ctx, storage));
   loop('housekeeping', 3600_000, () => housekeeping(ctx));
   return () => { stopped = true; };
 }

@@ -14,6 +14,7 @@ import { Approvals } from './pages/Approvals.tsx';
 import { Inbox } from './pages/Inbox.tsx';
 import { Analytics } from './pages/Analytics.tsx';
 import { Media } from './pages/Media.tsx';
+import { Videos } from './pages/Videos.tsx';
 import { Connections } from './pages/Connections.tsx';
 import { Setup } from './pages/Setup.tsx';
 import { Integrations } from './pages/Integrations.tsx';
@@ -24,7 +25,7 @@ export interface Me {
   workspaceId: string; role: string; workspaces: { id: string; name: string; role: string }[];
 }
 
-const NAV = [['/', 'Calendar'], ['/compose', 'Compose'], ['/dashboard', 'Dashboard'], ['/grow', 'Grow'], ['/approvals', 'Approvals'], ['/inbox', 'Inbox'], ['/analytics', 'Analytics'],
+const NAV = [['/', 'Calendar'], ['/compose', 'Compose'], ['/videos', 'Auto Videos'], ['/dashboard', 'Dashboard'], ['/grow', 'Grow'], ['/approvals', 'Approvals'], ['/inbox', 'Inbox'], ['/analytics', 'Analytics'],
   ['/media', 'Media'], ['/connections', 'Connections'], ['/integrations', 'Automate'], ['/team', 'Team'], ['/billing', 'Billing'], ['/settings', 'Settings']] as const;
 
 function StepUp({ me }: { me: Me }) {
@@ -123,6 +124,7 @@ function Shell({ me }: { me: Me }) {
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/inbox" element={<Inbox />} />
           <Route path="/analytics" element={<Analytics />} />
+          <Route path="/videos" element={<Videos />} />
           <Route path="/media" element={<Media />} />
           <Route path="/connections" element={<Connections me={me} />} />
           <Route path="/setup" element={<Setup me={me} />} />

@@ -38,6 +38,7 @@ const ICONS: Record<string, string> = {
   inbox: 'M4 4h16v16H4zM4 14h5l1 2h4l1-2h5',
   analytics: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   grow: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  videos: 'M4 5h16v14H4zM10 9l5 3-5 3z',
   media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
   connections: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   integrations: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 16l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',

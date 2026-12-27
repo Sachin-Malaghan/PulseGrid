@@ -60,6 +60,7 @@ describe('MCP', () => {
     expect(tools.map(x => x.name).sort()).toEqual([
       'cancel_post', 'create_draft', 'draft_reply', 'get_analytics', 'get_brand_voice', 'get_post_status', 'list_connections', 'list_inbox', 'list_links', 'list_media', 'list_platforms',
       'list_posts', 'list_scheduled', 'publish_now', 'retry_target', 'schedule_post', 'send_reply', 'submit_for_approval', 'update_draft', 'upload_media', 'validate_post', 'get_capabilities', 'get_quota', 'split_into_thread', 'resume_thread',
+      'get_video_guide', 'make_video', 'list_videos',
     ].sort());
     expect(tools.find(x => x.name === 'cancel_post')!.annotations!.destructiveHint).toBe(true);
   });

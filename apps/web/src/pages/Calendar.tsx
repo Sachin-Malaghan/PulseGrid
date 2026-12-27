@@ -7,6 +7,7 @@ import { toast } from '../feedback.tsx';
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+interface Planned { at: string; seriesId: string; name: string; accountIds: string[]; videoId: string | null; status: string; title: string | null }
 type View = 'day' | 'week' | 'month';
 
 /** CSV: text,scheduledAt (quotes allowed). Every row goes to the ticked accounts. */
@@ -41,6 +42,8 @@ export function Calendar() {
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + days.length);
   const posts = useData<{ items: Post[] }>(`/posts?limit=100&from=${start.toISOString()}&to=${end.toISOString()}`);
   const accounts = useData<Account[]>('/accounts');
+  const planned = useData<Planned[]>(`/videos/planned?from=${start.toISOString()}&to=${end.toISOString()}`);
+  const coming = (planned.data ?? []).filter(v => !only || v.accountIds.includes(only));
   const { error, run } = useAction();
   const shown = (posts.data?.items ?? []).filter(p => p.scheduledAt && (!only || p.targets.some(t => t.accountId === only)));
 
@@ -83,6 +86,15 @@ export function Calendar() {
       {new Date(p.scheduledAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} <span>{p.text.slice(0, 40) || '(media)'}</span>
     </Link>
   );
+  const video = (v: Planned) => {
+    const state = v.status === 'planned' ? 'Will be made automatically' : v.status === 'failed' ? 'Could not be made' : v.status === 'ready' ? 'Ready' : 'Being made now';
+    return (
+      <Link key={v.seriesId + v.at} to="/videos#made" className={`event video ${v.status === 'failed' ? 'failed' : ''}`} onClick={e => e.stopPropagation()} title={`${when(v.at)} · ${v.name} · ${state}`}>
+        {accounts.data?.filter(a => v.accountIds.includes(a.id)).slice(0, 3).map(a => <Avatar key={a.id} id={a.platform} size={14} />)}
+        {new Date(v.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} <span>▶ {v.title ?? v.name}</span>
+      </Link>
+    );
+  };
   const range = view === 'month' ? anchor.toLocaleDateString([], { month: 'long', year: 'numeric' })
     : view === 'day' ? anchor.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })
       : `${days[0]!.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${days[6]!.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -127,6 +139,7 @@ export function Calendar() {
                 onDragOver={e => e.preventDefault()} onDrop={e => drop(e, day)}>
                 <button className="date" aria-label={`Open ${day.toLocaleDateString([], { day: 'numeric', month: 'long' })}`} onClick={() => { setAnchor(day); setView('day'); }}>{day.getDate()}</button>
                 {shown.filter(p => sameDay(new Date(p.scheduledAt!), day)).map(event)}
+                {coming.filter(v => sameDay(new Date(v.at), day)).map(video)}
               </div>
             ))}
           </div>
@@ -139,12 +152,13 @@ export function Calendar() {
               ...days.map(d => (
                 <div key={`${h}-${d.getDate()}`} className={`slot ${over(d, h) ? 'over' : ''}`} onClick={over(d, h) ? undefined : () => newAt(d, h)} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, d, h)}>
                   {shown.filter(p => { const at = new Date(p.scheduledAt!); return sameDay(at, d) && at.getHours() === h; }).map(event)}
+                  {coming.filter(v => { const at = new Date(v.at); return sameDay(at, d) && at.getHours() === h; }).map(video)}
                 </div>
               )),
             ])}
           </div>
         )}
-        <p className="hint">{posts.data && !shown.length ? 'Nothing planned in this period. ' : ''}{view === 'month' ? 'Click a date to open that day.' : 'Click an empty slot to write a post.'} Drag a scheduled post to move it.</p>
+        <p className="hint">{posts.data && !shown.length && !coming.length ? 'Nothing planned in this period. ' : ''}{view === 'month' ? 'Click a date to open that day.' : 'Click an empty slot to write a post.'} Drag a scheduled post to move it.{!!coming.length && ' Items marked ▶ with a dashed edge are automatic videos that are not made yet.'}</p>
         <details>
           <summary>Bulk schedule from a CSV file</summary>
           <p className="hint">Two columns: text, scheduled time. Tick the accounts first.</p>

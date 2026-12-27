@@ -15,8 +15,9 @@ export function Connections({ me }: { me: Me }) {
   const missing = platforms.data?.filter(p => !p.available) ?? [];
   const manage = me.role === 'owner' || me.role === 'admin';
 
-  // The network sends everyone back here; people who started on the setup page carry on there.
-  if ((params.has('connected') || params.has('error')) && sessionStorage.getItem('connect-from') === '/setup') return <Navigate to={`/setup?${params}`} replace />;
+  // The network sends everyone back here; people who started on the setup or video page carry on there.
+  const from = sessionStorage.getItem('connect-from');
+  if ((params.has('connected') || params.has('error')) && (from === '/setup' || from === '/videos')) return <Navigate to={`${from}?${params}`} replace />;
   return (
     <Page title="Connections" actions={<Link className="button secondary" to="/setup">Help me set up</Link>}>
       {params.get('error') && <p className="error" role="alert">{params.get('error')}</p>}

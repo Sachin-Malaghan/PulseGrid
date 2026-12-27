@@ -1,7 +1,9 @@
 // MCP server (design §6): stateless Streamable HTTP; every request builds a server limited to the caller's scopes.
 import { McpServer, createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { capabilitiesFor, PLATFORM_IDS, segmentInputSchema, splitIntoThread, targetInputSchema, type PostInput, type Scope } from '@pulsegrid/shared';
+import { VIDEO_FORMATS, videoPlanSchema, videoRequestSchema, capabilitiesFor, PLATFORM_IDS, segmentInputSchema, splitIntoThread, targetInputSchema, type PostInput, type Scope } from '@pulsegrid/shared';
+import { createFromPlan, listVideos } from './videos.ts';
+import { DRAWING_GUIDE, HOUSE_RULES } from './video/agents.ts';
 import type { Actor, Ctx } from '../context.ts';
 import { AppError, forbidden } from '../lib/errors.ts';
 import type { Adapters } from './adapters/index.ts';
@@ -127,6 +129,11 @@ export function buildMcpServer(ctx: Ctx, adapters: Adapters, storage: Storage, a
     if (a.base64) return upload(ctx, storage, actor, a.filename ?? 'upload', Buffer.from(a.base64, 'base64'));
     throw new AppError(400, 'bad_request', 'Provide url or base64');
   }));
+  tool('get_video_guide', 'read', { description: 'How to write and draw a video for make_video. Read it first.', schema: empty, readOnly: true },
+    async () => ({ rules: HOUSE_RULES, drawing: DRAWING_GUIDE, story: VIDEO_FORMATS, scenes: 'One or two short spoken sentences each, 8 to 20 scenes. art holds shapes shared by all scenes, each a <g id>.' }));
+  tool('make_video', 'media', { description: 'Film a narrated cartoon video from a plan you wrote and drew yourself. It lands in Videos and Media and is not posted. Takes minutes; check list_videos.', schema: z.object({ plan: videoPlanSchema, language: videoRequestSchema.shape.language, voice: videoRequestSchema.shape.voice, handle: videoRequestSchema.shape.handle, idempotencyKey }), idempotent: true },
+    async a => once(a.idempotencyKey, a, () => createFromPlan(ctx, actor, a)));
+  tool('list_videos', 'read', { description: 'Videos made here and how far they are', schema: empty, readOnly: true }, async () => listVideos(ctx, actor.workspaceId));
   tool('list_media', 'read', { description: 'Browse the media library', schema: z.object({ cursor: z.string().optional() }), readOnly: true },
     async a => listMedia(ctx, actor.workspaceId, 50, a.cursor));
 

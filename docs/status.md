@@ -33,6 +33,10 @@
 
 There is no landing page. Privacy and terms pages are drafts. Later changes are tracked in `update-checklist.md`.
 
+## Videos
+
+Built: research, script, fact check, cartoon drawings, voice, captions, music, and daily plans that post to connected accounts after approval or by themselves. Tested with a stand-in for Google AI and real filming. Not yet tried: a real Google AI key, so script, drawing and voice quality from the live models, the size of its free daily allowance, and whether a free key includes web search are unknown. Without a key, only a finished plan can be filmed, in English, on a Windows PC.
+
 ## On this development PC
 
 Avast's web shield garbles local HTTP responses on addresses ending in `/mcp` (reproduced with a plain Node server). If an AI client here cannot connect to a local PulseGrid, that is the first thing to check. The tests read only status and headers for the two affected cases.

@@ -38,6 +38,17 @@ Polls, special post types, platform-held scheduling and which platforms allow ed
 
 Quotas are unverified defaults; override with `QUOTA_<PLATFORM>_PER_DAY`. What is not built is listed in `docs/update-checklist.md`.
 
+## Videos
+
+`modules/videos.ts` makes narrated cartoon videos step by step (topic, research, script, check, drawings, review, voice, film) and saves each step in `videos.work`, so a stop or a used-up allowance resumes. It runs on its own worker loop with a lease, one at a time, never in the queue. Rules:
+
+- Free services only: Gemini models with a free plan (`video/gemini.ts`), each workspace's own key, stored in `workspace_tools`. Do not add a paid model without a visible price and an off-by-default switch.
+- Every drawing goes through `cleanSvg`; it may come from a model or an outside assistant and must not load anything.
+- Sources come only from the search's own citations. A video without sources is never posted without a person.
+- A plan (`video_series`) is a genre, times and an optional total. `slots()` is the only place that works out its times; the calendar (`/videos/planned`) and the planner both use it.
+- `GEMINI_API_KEY` is an optional key for the whole site. Workspaces using it get a fair share (4 a day).
+- `video/example.ts` is our own art, and the quality example given to the drawing agent.
+
 ## Where things are
 
 `apps/api/src/app.ts` wires HTTP; `routes/api.ts` is the REST surface; `modules/` holds behaviour; `modules/adapters/` one file per platform family; `db/schema.sql` is migration 1. Schema changes after a real deployment need a numbered migration in `db/db.ts`; editing `schema.sql` alone does not change an existing database.

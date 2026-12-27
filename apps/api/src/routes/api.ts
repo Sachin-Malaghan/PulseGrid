@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { capabilitiesFor, DELEGABLE_SCOPES, PLATFORM_IDS, ROLES, postInputSchema, setupSchema, type Scope } from '@pulsegrid/shared';
+import { videoRequestSchema, videoSeriesSchema, capabilitiesFor, DELEGABLE_SCOPES, PLATFORM_IDS, ROLES, postInputSchema, setupSchema, type Scope } from '@pulsegrid/shared';
 import type { Actor, Ctx } from '../context.ts';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { id } from '../lib/crypto.ts';
@@ -25,6 +25,7 @@ import * as tools from '../modules/tools.ts';
 import * as growth from '../modules/growth.ts';
 import { createLink, deleteLink, linkInput, listLinks } from '../modules/links.ts';
 import { createKeywordReply, deleteKeywordReply, keywordInput, listKeywordReplies } from '../modules/replies.ts';
+import * as videos from '../modules/videos.ts';
 import * as uploads from '../modules/uploads.ts';
 import * as workspaces from '../modules/workspaces.ts';
 import { refreshPostStatus } from '../modules/publisher.ts';
@@ -57,6 +58,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   const Q = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
   const body = <S extends z.ZodType>(req: FastifyRequest, schema: S): z.output<S> => schema.parse(req.body ?? {});
   const scope = (req: FastifyRequest, s: Scope) => { requireScope(req.actor, s); return req.actor; };
+  /** Making videos spends the workspace's AI allowance, so a person with edit rights asks for it. */
+  const videoMaker = (req: FastifyRequest) => { const actor = scope(req, 'media'); requireHuman(actor, 'owner', 'admin', 'editor'); return actor; };
   const human = (req: FastifyRequest) => { requireHuman(req.actor); return req.actor; };
   const manager = (req: FastifyRequest) => { requireHuman(req.actor, 'owner', 'admin'); return req.actor; };
   const writer = (req: FastifyRequest) => { if (req.actor.role === 'viewer') throw forbidden('Viewers cannot make changes'); return req.actor; };
@@ -261,6 +264,19 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   });
   app.delete('/automations/:id', async req => { await deleteRule(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
 
+  // ---- Videos ----
+  app.get('/videos', async req => videos.listVideos(ctx, scope(req, 'read').workspaceId));
+  app.get('/videos/setup', async req => videos.videoSetup(ctx, scope(req, 'read').workspaceId));
+  app.get('/videos/planned', async req => videos.plannedVideos(ctx, scope(req, 'read').workspaceId, Q(req).from, Q(req).to));
+  app.post('/videos', async req => videos.createVideo(ctx, videoMaker(req), body(req, videoRequestSchema)));
+  app.post('/videos/example', async req => videos.createExample(ctx, videoMaker(req)));
+  app.post('/videos/:id/retry', async req => { await videos.retryVideo(ctx, videoMaker(req), P(req, 'id')); return { ok: true }; });
+  app.delete('/videos/:id', async req => { await videos.deleteVideo(ctx, videoMaker(req), P(req, 'id')); return { ok: true }; });
+  app.get('/video-series', async req => videos.listSeries(ctx, scope(req, 'read').workspaceId));
+  app.post('/video-series', async req => videos.createSeries(ctx, scope(req, 'draft'), body(req, videoSeriesSchema)));
+  app.put('/video-series/:id', async req => { await videos.switchSeries(ctx, scope(req, 'draft'), P(req, 'id'), body(req, z.object({ enabled: z.boolean() })).enabled); return { ok: true }; });
+  app.delete('/video-series/:id', async req => { await videos.deleteSeries(ctx, scope(req, 'draft'), P(req, 'id')); return { ok: true }; });
+
   // ---- Outside tools ----
   const toolKind = (req: FastifyRequest) => {
     const kind = tools.TOOL_KINDS.find(k => k === P(req, 'kind'));
@@ -271,6 +287,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Ctx, deps: { provider: Prov
   app.get('/tools/available', async req => { scope(req, 'read'); return tools.availableTools(ctx); });
   app.put('/tools/:kind', async req => {
     const b = body(req, z.object({ apiKey: z.string().min(8).max(500), domain: z.string().max(200).optional() }));
+    if (toolKind(req) === 'gemini') { requireHuman(req.actor, 'owner', 'admin'); await videos.testKey(ctx, b.apiKey); }
     await tools.saveTool(ctx, scope(req, 'draft'), toolKind(req), b.apiKey, b.domain);
     return { ok: true };
   });

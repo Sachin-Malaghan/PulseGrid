@@ -12,7 +12,7 @@ const config = loadConfig();
 if (role !== 'all' && !config.databaseUrl) throw new Error('Separate api and worker processes need DATABASE_URL (the embedded database is single-process)');
 
 const services = await createServices(config);
-const stopWorker = role !== 'api' ? startWorker(services.ctx) : undefined;
+const stopWorker = role !== 'api' ? startWorker(services.ctx, services.storage) : undefined;
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 if (role !== 'worker') {
   app = await buildApp(services);
